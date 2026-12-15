@@ -8,6 +8,7 @@ use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::style::{Color, Modifier, Style, Stylize as _};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Padding, Paragraph};
+use unicode_width::{UnicodeWidthChar as _, UnicodeWidthStr as _};
 
 use super::{App, Mode, Pane, Slot};
 use crate::store::{Card, ColumnKey};
@@ -114,43 +115,117 @@ fn draw_header(frame: &mut Frame, app: &App, area: Rect) {
 
 /// One card as a line: a colored bar, the title, and the description's
 /// first line if there is room.
-fn card_line(card: &Card, tint: Tint, selected: bool, focused: bool, width: u16) -> Line<'static> {
-    let done = card.column == ColumnKey::Done;
-    let mut title = Style::new();
-    if done {
-        title = title
+/// Splits text into lines of at most `width` columns, breaking between
+/// words, and inside a word only when it alone is too long.
+fn wrap(text: &str, width: usize) -> Vec<String> {
+    let width = width.max(1);
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    let mut line_w = 0;
+    for word in text.split_whitespace() {
+        let word_w = word.width();
+        let gap = usize::from(line_w > 0);
+        if line_w + gap + word_w <= width {
+            if gap == 1 {
+                line.push(' ');
+            }
+            line.push_str(word);
+            line_w += gap + word_w;
+            continue;
+        }
+        if line_w > 0 {
+            lines.push(std::mem::take(&mut line));
+            line_w = 0;
+        }
+        // A word longer than the line: hard-break it.
+        for ch in word.chars() {
+            let ch_w = ch.width().unwrap_or(0);
+            if line_w + ch_w > width && line_w > 0 {
+                lines.push(std::mem::take(&mut line));
+                line_w = 0;
+            }
+            line.push(ch);
+            line_w += ch_w;
+        }
+    }
+    if line_w > 0 || lines.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
+/// Most lines a description gets under its card's title.
+const DESCRIPTION_LINES: usize = 2;
+
+/// A card as lines: a colored bar down the left, the title wrapped to the
+/// width, and the description's first line (dim, at most two lines) below.
+fn card_lines(
+    card: &Card,
+    tint: Tint,
+    selected: bool,
+    focused: bool,
+    width: u16,
+) -> Vec<Line<'static>> {
+    const BAR: usize = 2;
+    let text_width = (width as usize).saturating_sub(BAR).max(8);
+    let bar = Style::new().fg(rgb(tint.accent));
+    let bar_text = if selected { "▌ " } else { "▏ " };
+    let mut title_style = Style::new();
+    if card.column == ColumnKey::Done {
+        title_style = title_style
             .fg(Color::DarkGray)
             .add_modifier(Modifier::CROSSED_OUT);
     }
-    let mut spans = vec![
-        Span::styled(
-            if selected { "▌ " } else { "▏ " },
-            Style::new().fg(rgb(tint.accent)),
-        ),
-        Span::styled(card.title.clone(), title),
-    ];
-    let used = 2 + card.title.chars().count();
-    if let Some(desc) = card.description.lines().next().filter(|d| !d.is_empty()) {
-        if used + 4 < width as usize {
-            spans.push(Span::styled(format!("  {desc}"), dim()));
+
+    let mut lines: Vec<Line<'static>> = wrap(&card.title, text_width)
+        .into_iter()
+        .map(|text| {
+            Line::from(vec![
+                Span::styled(bar_text, bar),
+                Span::styled(text, title_style),
+            ])
+        })
+        .collect();
+
+    if let Some(desc) = card
+        .description
+        .lines()
+        .map(str::trim)
+        .find(|d| !d.is_empty())
+    {
+        let mut desc_lines = wrap(desc, text_width);
+        if desc_lines.len() > DESCRIPTION_LINES {
+            desc_lines.truncate(DESCRIPTION_LINES);
+            let last = desc_lines.last_mut().unwrap();
+            while last.width() + 1 > text_width {
+                last.pop();
+            }
+            last.push('…');
         }
-    }
-    let mut line = Line::from(spans);
-    if selected && focused {
-        line = line.style(
-            Style::new()
-                .bg(rgb(tint.card_hover))
-                .add_modifier(Modifier::BOLD),
+        lines.extend(
+            desc_lines.into_iter().map(|text| {
+                Line::from(vec![Span::styled(bar_text, bar), Span::styled(text, dim())])
+            }),
         );
     }
-    line
+
+    if selected && focused {
+        let style = Style::new()
+            .bg(rgb(tint.card_hover))
+            .add_modifier(Modifier::BOLD);
+        for line in &mut lines {
+            *line = std::mem::take(line).style(style);
+        }
+    }
+    lines
 }
 
 fn draw_board(frame: &mut Frame, app: &mut App, theme: &Theme, area: Rect) {
     let focused = app.pane == Pane::Board;
     let now_hour = (app.day == app.today).then(|| chrono::Local::now().hour() as u8);
     let mut lines: Vec<Line> = Vec::new();
-    let mut selected_line = 0usize;
+    // The selected row's first and last line, to keep all of it in view.
+    let mut selected_lines = (0usize, 0usize);
 
     for column in app.columns() {
         let tint = theme.tint(app.settings.column_color(column));
@@ -160,7 +235,7 @@ fn draw_board(frame: &mut Frame, app: &mut App, theme: &Theme, area: Rect) {
             lines.push(Line::raw(""));
         }
         if header_selected {
-            selected_line = lines.len();
+            selected_lines = (lines.len(), lines.len());
         }
         let mut header = vec![Span::styled(
             format!(" {} ", column.title()),
@@ -185,20 +260,23 @@ fn draw_board(frame: &mut Frame, app: &mut App, theme: &Theme, area: Rect) {
                     column,
                     card: Some(card.id),
                 });
+            let card_lines = card_lines(card, tint, selected, focused, area.width);
             if selected {
-                selected_line = lines.len();
+                selected_lines = (lines.len(), lines.len() + card_lines.len() - 1);
             }
-            lines.push(card_line(card, tint, selected, focused, area.width));
+            lines.extend(card_lines);
         }
     }
 
     // Keep the selection in view, with a line of context above it.
     let height = area.height as usize;
     let mut scroll = app.scroll as usize;
-    if selected_line < scroll + 1 {
-        scroll = selected_line.saturating_sub(1);
-    } else if selected_line + 2 > scroll + height {
-        scroll = (selected_line + 2).saturating_sub(height);
+    let (first, last) = selected_lines;
+    if last + 2 > scroll + height {
+        scroll = (last + 2).saturating_sub(height);
+    }
+    if first < scroll + 1 {
+        scroll = first.saturating_sub(1);
     }
     app.scroll = scroll as u16;
     frame.render_widget(Paragraph::new(lines).scroll((app.scroll, 0)), area);
@@ -234,7 +312,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, theme: &Theme, area: Rect, beside_
     }
     for card in cards {
         let selected = app.sidebar_sel == Some(card.id);
-        lines.push(card_line(card, tint, selected, focused, inner.width));
+        lines.extend(card_lines(card, tint, selected, focused, inner.width));
     }
     frame.render_widget(Paragraph::new(lines), inner);
 }
@@ -340,7 +418,11 @@ fn draw_search(frame: &mut Frame, app: &App, theme: &Theme) {
                 Some(day) => format!("{} · {}", day.format("%a %b %-d"), card.column.title()),
                 None => "Long-running".into(),
             };
-            let mut line = card_line(card, tint, i == *selected, true, 0);
+            // One line per result: the title, then where it lives.
+            let mut line = card_lines(card, tint, i == *selected, true, u16::MAX)
+                .into_iter()
+                .next()
+                .unwrap_or_default();
             line.spans.push(Span::styled(format!("   {place}"), dim()));
             line
         })
@@ -392,4 +474,17 @@ fn draw_help(frame: &mut Frame) {
     lines.push(Line::raw(""));
     lines.push(Line::styled("Any key closes this.", dim()));
     frame.render_widget(Paragraph::new(lines), inner);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wrap;
+
+    #[test]
+    fn wraps_between_words_and_breaks_long_ones() {
+        assert_eq!(wrap("one two three four", 9), ["one two", "three", "four"]);
+        assert_eq!(wrap("abcdefghij", 4), ["abcd", "efgh", "ij"]);
+        assert_eq!(wrap("", 5), [""]);
+        assert_eq!(wrap("short", 40), ["short"]);
+    }
 }

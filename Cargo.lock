@@ -3098,6 +3098,7 @@ dependencies = [
  "gpui-kit",
  "ratatui",
  "rusqlite",
+ "unicode-width 0.2.0",
 ]
 
 [[package]]

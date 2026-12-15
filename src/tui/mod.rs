@@ -641,6 +641,12 @@ mod tests {
             ColumnKey::Hour(9),
         );
         store.create("Learn GPUI".into(), String::new(), None, ColumnKey::Sidebar);
+        store.create(
+            "Write the quarterly planning doc and send it to the whole team before the Thursday review meeting".into(),
+            "Include the hiring plan, the roadmap changes, and the budget numbers from finance so nobody is surprised".into(),
+            Some(today),
+            ColumnKey::Hour(11),
+        );
         let settings = Settings::load(store.db());
         let mut app = App {
             store,
@@ -721,5 +727,10 @@ mod tests {
         let narrow = screen(&mut app, 50, 30);
         println!("{narrow}");
         assert!(narrow.contains("To-Do"));
+        // Long text wraps instead of running off the edge.
+        assert!(narrow.contains("Thursday review"));
+        for line in narrow.lines() {
+            assert!(unicode_width::UnicodeWidthStr::width(line) <= 50, "overflow: {line}");
+        }
     }
 }

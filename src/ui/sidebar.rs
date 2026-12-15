@@ -1,0 +1,98 @@
+//! Long-running tasks. Dragging one onto the board moves it there.
+
+use gpui_kit::{prelude::*, *};
+
+use super::Workspace;
+use super::card::DraggedCard;
+use super::card_editor::EditTarget;
+use crate::store::ColumnKey;
+use crate::theme::PaletteColor;
+
+pub const SIDEBAR_WIDTH: f32 = 272.;
+
+impl Workspace {
+    pub(super) fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let theme = self.theme;
+        let tint = theme.tint(self.settings.column_color(ColumnKey::Sidebar));
+        let accent = theme.tint(PaletteColor::Blue).accent;
+        let cards: Vec<_> = self.store.sidebar().to_vec();
+
+        div()
+            .id("sidebar")
+            .w(px(SIDEBAR_WIDTH))
+            .flex_none()
+            .h_full()
+            .flex()
+            .flex_col()
+            .bg(theme.sidebar_bg)
+            .border_r_1()
+            .border_color(theme.border)
+            .drag_over::<DraggedCard>(move |s, _, _, _| s.bg(accent.opacity(0.08)))
+            .on_drop(cx.listener(|this, dragged: &DraggedCard, _, cx| {
+                this.store.move_card(dragged.id, None, ColumnKey::Sidebar, None);
+                if this.selected == Some(dragged.id) {
+                    this.selected = None;
+                }
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .pt(px(46.))
+                    .px(px(16.))
+                    .pb(px(10.))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme.text_muted)
+                            .child("LONG-RUNNING"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_faint)
+                            .child(cards.len().to_string()),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .id("new-sidebar-task")
+                            .px(px(6.))
+                            .rounded(px(4.))
+                            .text_color(theme.text_muted)
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(theme.button_hover))
+                            .child("+")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_editor(EditTarget::New { day: None, column: ColumnKey::Sidebar }, window, cx);
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .id("sidebar-cards")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .px(px(10.))
+                    .pb(px(16.))
+                    .flex()
+                    .flex_col()
+                    .children(cards.iter().map(|card| self.render_card(card, tint, cx)))
+                    .when(cards.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .px(px(6.))
+                                .py(px(8.))
+                                .text_size(px(13.))
+                                .text_color(theme.text_faint)
+                                .child("Ongoing work lives here. Drag a task onto an hour to schedule it."),
+                        )
+                    }),
+            )
+    }
+}

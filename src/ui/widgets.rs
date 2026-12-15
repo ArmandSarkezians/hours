@@ -1,0 +1,72 @@
+//! Small shared building blocks.
+
+use gpui_kit::{prelude::*, *};
+
+use crate::theme::{Theme, Tint};
+
+/// A colored label like Notion's select pills.
+pub fn pill(text: impl Into<SharedString>, tint: Tint) -> Div {
+    div()
+        .px(px(7.))
+        .py(px(1.))
+        .rounded(px(4.))
+        .bg(tint.pill_bg)
+        .text_color(tint.pill_text)
+        .text_size(px(13.))
+        .font_weight(FontWeight::MEDIUM)
+        .child(text.into())
+}
+
+/// A quiet text button.
+pub fn button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let hover = theme.button_hover;
+    div()
+        .id(id)
+        .px(px(10.))
+        .py(px(4.))
+        .rounded(px(6.))
+        .bg(theme.button_bg)
+        .text_size(px(13.))
+        .cursor_pointer()
+        .hover(move |s| s.bg(hover))
+        .child(label.into())
+}
+
+/// A keyboard shortcut chip.
+pub fn kbd(text: impl Into<SharedString>, theme: &Theme) -> Div {
+    div()
+        .px(px(6.))
+        .py(px(1.))
+        .rounded(px(4.))
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.button_bg)
+        .text_size(px(12.))
+        .text_color(theme.text_muted)
+        .child(text.into())
+}
+
+/// The emphasized button of a dialog.
+pub fn primary_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let bg = theme.primary;
+    div()
+        .id(id)
+        .px(px(12.))
+        .py(px(4.))
+        .rounded(px(6.))
+        .bg(bg)
+        .text_color(white())
+        .text_size(px(13.))
+        .font_weight(FontWeight::MEDIUM)
+        .cursor_pointer()
+        .hover(move |s| s.bg(bg.opacity(0.88)))
+        .child(label.into())
+}

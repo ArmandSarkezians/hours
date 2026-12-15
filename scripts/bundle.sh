@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Builds Hours.app into ./dist. Usage: scripts/bundle.sh [--debug] [--install]
+#   --debug    bundle the debug build (faster to compile)
+#   --install  copy the bundle into ~/Applications
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+profile=release
+install=false
+for arg in "$@"; do
+  case "$arg" in
+    --debug) profile=debug ;;
+    --install) install=true ;;
+    *) echo "unknown option: $arg" >&2; exit 1 ;;
+  esac
+done
+
+if [[ $profile == release ]]; then cargo build --release; else cargo build; fi
+
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+app=dist/Hours.app
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "target/$profile/hours" "$app/Contents/MacOS/hours"
+
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Hours</string>
+  <key>CFBundleDisplayName</key><string>Hours</string>
+  <key>CFBundleIdentifier</key><string>app.hours.planner</string>
+  <key>CFBundleExecutable</key><string>hours</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${version}</string>
+  <key>CFBundleVersion</key><string>${version}</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+</dict>
+</plist>
+PLIST
+
+codesign --force --sign - "$app" >/dev/null 2>&1 || true
+echo "built $app"
+
+if $install; then
+  mkdir -p "$HOME/Applications"
+  rm -rf "$HOME/Applications/Hours.app"
+  cp -R "$app" "$HOME/Applications/"
+  echo "installed to ~/Applications/Hours.app"
+fi

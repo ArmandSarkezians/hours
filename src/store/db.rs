@@ -1,0 +1,192 @@
+//! SQLite persistence. One file, WAL mode, versioned migrations.
+//!
+//! Writes are tiny single-row statements. In WAL mode with
+//! `synchronous = NORMAL` a commit does not fsync, so each write costs
+//! microseconds and runs inline on the UI thread without a frame hitch.
+
+use std::path::Path;
+
+use anyhow::{Context as _, Result};
+use chrono::NaiveDate;
+use rusqlite::{Connection, Row, params};
+
+use super::model::{Card, CardId, ColumnKey};
+
+const MIGRATIONS: &[&str] = &[
+    // v1
+    "CREATE TABLE cards (
+        id           INTEGER PRIMARY KEY,
+        title        TEXT NOT NULL,
+        description  TEXT NOT NULL DEFAULT '',
+        day          TEXT,
+        column_key   TEXT NOT NULL,
+        position     REAL NOT NULL,
+        created_at   INTEGER NOT NULL,
+        completed_at INTEGER
+     );
+     CREATE INDEX cards_day ON cards(day, column_key, position);
+     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+     CREATE TABLE column_colors (column_key TEXT PRIMARY KEY, color TEXT NOT NULL);",
+];
+
+pub struct Db {
+    conn: Connection,
+}
+
+impl Db {
+    pub fn open(path: &Path) -> Result<Self> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).context("creating data directory")?;
+        }
+        let conn = Connection::open(path).context("opening database")?;
+        Self::init(conn)
+    }
+
+    #[cfg(test)]
+    pub fn in_memory() -> Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(conn: Connection) -> Result<Self> {
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA foreign_keys = ON;",
+        )?;
+        let version: usize = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        for (i, sql) in MIGRATIONS.iter().enumerate().skip(version) {
+            let tx = conn.unchecked_transaction()?;
+            tx.execute_batch(sql)?;
+            tx.execute_batch(&format!("PRAGMA user_version = {}", i + 1))?;
+            tx.commit()?;
+        }
+        Ok(Self { conn })
+    }
+
+    pub fn max_id(&self) -> Result<CardId> {
+        Ok(self
+            .conn
+            .query_row("SELECT COALESCE(MAX(id), 0) FROM cards", [], |r| r.get(0))?)
+    }
+
+    pub fn sidebar_cards(&self) -> Result<Vec<Card>> {
+        self.query_cards("WHERE column_key = 'sidebar' ORDER BY position", [])
+    }
+
+    pub fn cards_for_day(&self, day: NaiveDate) -> Result<Vec<Card>> {
+        self.query_cards(
+            "WHERE day = ?1 AND column_key != 'sidebar' ORDER BY position",
+            [day.to_string()],
+        )
+    }
+
+    /// Unfinished cards on days before `day`.
+    pub fn unfinished_before(&self, day: NaiveDate) -> Result<Vec<Card>> {
+        self.query_cards(
+            "WHERE day < ?1 AND column_key NOT IN ('done', 'sidebar') ORDER BY day, position",
+            [day.to_string()],
+        )
+    }
+
+    fn query_cards<P: rusqlite::Params>(&self, clause: &str, params: P) -> Result<Vec<Card>> {
+        let sql = format!(
+            "SELECT id, title, description, day, column_key, position, created_at, completed_at
+             FROM cards {clause}"
+        );
+        let mut stmt = self.conn.prepare_cached(&sql)?;
+        let rows = stmt.query_map(params, card_from_row)?;
+        Ok(rows.filter_map(|r| r.ok()).flatten().collect())
+    }
+
+    pub fn upsert(&self, card: &Card) -> Result<()> {
+        self.conn
+            .prepare_cached(
+                "INSERT INTO cards (id, title, description, day, column_key, position, created_at, completed_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(id) DO UPDATE SET
+                   title = excluded.title, description = excluded.description,
+                   day = excluded.day, column_key = excluded.column_key,
+                   position = excluded.position, completed_at = excluded.completed_at",
+            )?
+            .execute(params![
+                card.id,
+                card.title,
+                card.description,
+                card.day.map(|d| d.to_string()),
+                card.column.as_db(),
+                card.position,
+                card.created_at,
+                card.completed_at,
+            ])?;
+        Ok(())
+    }
+
+    pub fn delete(&self, id: CardId) -> Result<()> {
+        self.conn
+            .prepare_cached("DELETE FROM cards WHERE id = ?1")?
+            .execute([id])?;
+        Ok(())
+    }
+
+    pub fn all_settings(&self) -> Result<Vec<(String, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT key, value FROM settings")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.conn
+            .prepare_cached(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            )?
+            .execute([key, value])?;
+        Ok(())
+    }
+
+    pub fn column_colors(&self) -> Result<Vec<(String, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT column_key, color FROM column_colors")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    pub fn set_column_color(&self, column: &str, color: &str) -> Result<()> {
+        self.conn
+            .prepare_cached(
+                "INSERT INTO column_colors (column_key, color) VALUES (?1, ?2)
+                 ON CONFLICT(column_key) DO UPDATE SET color = excluded.color",
+            )?
+            .execute([column, color])?;
+        Ok(())
+    }
+}
+
+/// Rows with an unknown column key or malformed date are skipped, not fatal.
+fn card_from_row(r: &Row) -> rusqlite::Result<Option<Card>> {
+    let day: Option<String> = r.get(3)?;
+    let column: String = r.get(4)?;
+    let Some(column) = ColumnKey::from_db(&column) else {
+        return Ok(None);
+    };
+    let day = match day {
+        Some(d) => match d.parse::<NaiveDate>() {
+            Ok(d) => Some(d),
+            Err(_) => return Ok(None),
+        },
+        None => None,
+    };
+    Ok(Some(Card {
+        id: r.get(0)?,
+        title: r.get(1)?,
+        description: r.get(2)?,
+        day,
+        column,
+        position: r.get(5)?,
+        created_at: r.get(6)?,
+        completed_at: r.get(7)?,
+    }))
+}

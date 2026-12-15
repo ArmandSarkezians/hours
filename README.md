@@ -1,0 +1,75 @@
+# Hours
+
+A fast, local, hour-by-hour daily planner for macOS, built with Rust and [GPUI](https://gpui.rs).
+
+- One column per hour (default 9am–5pm, configurable), plus **To-Do** and **Done**, scrolling horizontally.
+- Step backward and forward through days. Anything not in **Done** rolls into the next day's To-Do.
+- A sidebar of long-running tasks. Drag one onto the board to schedule it; it leaves the sidebar.
+- Drag a card onto the strip at the right edge to send it to the next day's To-Do.
+- Everything is draggable. Click a card to edit its title and description.
+- Pastel or bold colors per column, light and dark mode (follows the system by default).
+- Configurable keyboard shortcuts.
+- No account. Data lives in a local SQLite file.
+
+## Build and run
+
+Requires a recent stable Rust (`rustup update stable`; 1.94 is too old for GPUI 0.3) and Xcode for the Metal toolchain.
+
+```bash
+cargo run --release
+```
+
+Build an app bundle into `dist/Hours.app`, and optionally install it to `~/Applications`:
+
+```bash
+scripts/bundle.sh --install
+```
+
+## Data
+
+Stored in `~/Library/Application Support/Hours/hours.db`. Set `HOURS_DB=/path/to/file.db` to use a different file.
+
+## Default shortcuts
+
+All of these can be changed in Settings (`⌘,`).
+
+| Key | Action |
+|---|---|
+| `N` / `⇧N` | New card / new long-running task |
+| `← → ↑ ↓` | Move selection |
+| `⌥` + arrows | Move the selected card |
+| `↵` | Open the selected card |
+| `⌘↵` | Mark done (or reopen) |
+| `⌘→` | Send to the next day |
+| `⌫` | Delete (undo with `⌘Z`) |
+| `[` / `]` / `T` | Previous day / next day / today |
+| `⌘\` | Toggle sidebar |
+| `B` | Toggle pastel / bold |
+| `⌘Z` / `⇧⌘Z` | Undo / redo |
+
+In the card editor, `Esc` or `⌘↵` saves and closes.
+
+## Layout
+
+```
+src/
+  main.rs            app entry, window, menu
+  keymap.rs          commands and configurable shortcuts
+  settings.rs        persisted user settings
+  theme.rs           palette (pastel/bold × light/dark)
+  store/
+    model.rs         Card, ColumnKey
+    db.rs            SQLite schema, migrations, queries
+    mod.rs           in-memory state, moves, rollover, undo/redo
+  ui/
+    workspace.rs     root view, selection, key handling
+    header.rs        date and day navigation
+    board.rs         columns and color picker
+    card.rs          card view and drag payload
+    sidebar.rs       long-running tasks
+    next_day_zone.rs drop strip for the next day
+    card_editor.rs   edit modal
+    settings_panel.rs settings modal
+    widgets.rs       small shared elements
+scripts/bundle.sh    builds Hours.app
+```

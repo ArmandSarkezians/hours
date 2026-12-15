@@ -2,6 +2,8 @@
 
 use gpui_kit::{prelude::*, *};
 
+use super::space;
+
 use super::Workspace;
 use super::card::DraggedCard;
 use super::card_editor::EditTarget;
@@ -51,15 +53,28 @@ impl Workspace {
                 }
                 cx.notify();
             }))
+            // Top row: traffic lights on the left, the toggle on the right,
+            // centered on the same line as the header.
             .child(
                 div()
-                    .pt(px(46.))
-                    .px(px(16.))
-                    .pb(px(10.))
+                    .mt(px(space::L))
+                    .h(px(space::TOP_ROW))
+                    .px(px(space::L))
                     .flex()
                     .flex_row()
                     .items_center()
-                    .gap(px(8.))
+                    .justify_end()
+                    .child(self.render_sidebar_toggle(cx)),
+            )
+            .child(
+                div()
+                    .pt(px(space::L))
+                    .px(px(space::L))
+                    .pb(px(space::M))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(space::M))
                     .child(
                         div()
                             .text_size(px(12.))
@@ -91,16 +106,17 @@ impl Workspace {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .px(px(10.))
-                    .pb(px(16.))
+                    // Cards line up with the title above them.
+                    .px(px(space::L))
+                    .pb(px(space::L))
                     .flex()
                     .flex_col()
                     .children(cards.iter().map(|card| self.render_card(card, tint, cx)))
                     .when(cards.is_empty(), |d| {
                         d.child(
                             div()
-                                .px(px(6.))
-                                .py(px(8.))
+                                .px(px(space::M))
+                                .py(px(space::M))
                                 .text_size(px(13.))
                                 .text_color(theme.text_faint)
                                 .child("Ongoing work lives here. Drag a task onto an hour to schedule it."),

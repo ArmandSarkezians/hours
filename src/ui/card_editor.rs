@@ -4,6 +4,8 @@ use chrono::NaiveDate;
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_kit::{prelude::*, *};
 
+use super::space;
+
 use super::Workspace;
 use super::widgets::{button, kbd, pill, primary_button};
 use crate::store::{CardId, ColumnKey};
@@ -103,8 +105,8 @@ impl Workspace {
                     .max_h(relative(0.85))
                     .flex()
                     .flex_col()
-                    .gap(px(14.))
-                    .p(px(24.))
+                    .gap(px(space::L))
+                    .p(px(space::L))
                     .rounded(px(14.))
                     .bg(theme.surface)
                     .border_1()
@@ -116,7 +118,7 @@ impl Workspace {
                             .flex()
                             .flex_row()
                             .items_center()
-                            .gap(px(8.))
+                            .gap(px(space::M))
                             .child(pill(column.title(), tint))
                             .when_some(day, |d, day| {
                                 d.child(
@@ -144,7 +146,7 @@ impl Workspace {
                             .flex()
                             .flex_row()
                             .items_center()
-                            .gap(px(8.))
+                            .gap(px(space::M))
                             .when_some(existing, |d, id| {
                                 d.child(
                                     button("delete", "Delete", &theme)

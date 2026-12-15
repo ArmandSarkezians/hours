@@ -2,13 +2,17 @@
 
 use gpui_kit::{prelude::*, *};
 
+use super::space;
+
 use crate::theme::{Theme, Tint};
 
 /// A colored label like Notion's select pills.
 pub fn pill(text: impl Into<SharedString>, tint: Tint) -> Div {
     div()
-        .px(px(7.))
-        .py(px(1.))
+        .h(px(20.))
+        .flex()
+        .items_center()
+        .px(px(space::M))
         .rounded(px(4.))
         .bg(tint.pill_bg)
         .text_color(tint.pill_text)
@@ -26,8 +30,8 @@ pub fn button(
     let hover = theme.button_hover;
     div()
         .id(id)
-        .px(px(10.))
-        .py(px(4.))
+        .px(px(space::M))
+        .py(px(space::S))
         .rounded(px(6.))
         .bg(theme.button_bg)
         .text_size(px(13.))
@@ -39,8 +43,10 @@ pub fn button(
 /// A keyboard shortcut chip.
 pub fn kbd(text: impl Into<SharedString>, theme: &Theme) -> Div {
     div()
-        .px(px(6.))
-        .py(px(1.))
+        .h(px(20.))
+        .flex()
+        .items_center()
+        .px(px(space::S))
         .rounded(px(4.))
         .border_1()
         .border_color(theme.border)
@@ -59,8 +65,8 @@ pub fn primary_button(
     let bg = theme.primary;
     div()
         .id(id)
-        .px(px(12.))
-        .py(px(4.))
+        .px(px(space::M))
+        .py(px(space::S))
         .rounded(px(6.))
         .bg(bg)
         .text_color(white())

@@ -9,6 +9,7 @@ mod next_day_zone;
 mod search;
 mod settings_panel;
 mod sidebar;
+pub mod space;
 mod widgets;
 mod workspace;
 

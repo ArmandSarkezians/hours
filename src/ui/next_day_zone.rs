@@ -4,6 +4,8 @@
 
 use gpui_kit::{prelude::*, *};
 
+use super::space;
+
 use super::Workspace;
 use super::card::DraggedCard;
 use crate::theme::PaletteColor;
@@ -64,8 +66,8 @@ impl Workspace {
             .flex_col()
             .items_end()
             .justify_center()
-            .pr(px(18.))
-            .gap(px(4.))
+            .pr(px(space::L))
+            .gap(px(space::S))
             .bg(glow)
             .text_color(theme.text)
             .on_drop(cx.listener(|this, dragged: &DraggedCard, _, cx| {

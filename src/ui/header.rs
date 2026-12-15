@@ -1,17 +1,17 @@
-//! Date title, sidebar toggle, search and day navigation.
+//! The top row: sidebar toggle (when the sidebar is hidden), date, search
+//! and day navigation.
 //!
 //! Wide windows use one row. Compact windows stack the date and day
-//! navigation over a full-width search field.
+//! navigation over a full-width search field. Every row is `TOP_ROW` tall
+//! and starts at the outer margin, so it lines up with the traffic lights.
 
 use gpui_kit::{prelude::*, *};
 
 use super::Workspace;
+use super::space::{self, L, M, S, TOP_ROW, TRAFFIC_LIGHT_X, TRAFFIC_LIGHTS};
 use super::widgets::button;
 use crate::keymap::Command;
 use crate::theme::Theme;
-
-/// Room for the macOS traffic lights when nothing sits under them.
-const TRAFFIC_LIGHT_INSET: f32 = 80.;
 
 /// A small "sidebar" glyph: a rounded frame with a filled left panel.
 fn sidebar_icon(color: Hsla) -> Div {
@@ -25,38 +25,48 @@ fn sidebar_icon(color: Hsla) -> Div {
         .child(div().w(px(4.)).h_full().bg(color))
 }
 
-fn icon_button(id: &'static str, theme: &Theme) -> Stateful<Div> {
-    let hover = theme.button_hover;
-    div()
-        .id(id)
-        .size(px(28.))
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .rounded(px(6.))
-        .cursor_pointer()
-        .hover(move |s| s.bg(hover))
-}
-
 impl Workspace {
-    pub(super) fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let theme = self.theme;
-        let compact = self.compact;
-        let offset = (self.day - self.today).num_days();
-        let sidebar_shown = if compact {
+    /// The button that shows or hides the long-running sidebar. It sits in
+    /// the sidebar while the sidebar is open and in the header otherwise.
+    pub(super) fn render_sidebar_toggle(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let theme: &Theme = &self.theme;
+        let hover = theme.button_hover;
+        let open = if self.compact {
             self.drawer_open
         } else {
             self.settings.sidebar_open
         };
-
-        let toggle = icon_button("toggle-sidebar", &theme)
-            .child(sidebar_icon(if sidebar_shown {
-                theme.text
-            } else {
+        div()
+            .id("toggle-sidebar")
+            .size(px(28.))
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .rounded(px(6.))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover))
+            .child(sidebar_icon(if open {
                 theme.text_muted
+            } else {
+                theme.text
             }))
-            .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx)));
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx)))
+    }
+
+    /// Whether the sidebar (docked or as a drawer) is on screen.
+    pub(super) fn sidebar_visible(&self) -> bool {
+        if self.compact {
+            self.drawer_open
+        } else {
+            self.settings.sidebar_open
+        }
+    }
+
+    pub(super) fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let theme = self.theme;
+        let compact = self.compact;
+        let offset = (self.day - self.today).num_days();
 
         let title = div()
             .flex_1()
@@ -75,7 +85,7 @@ impl Workspace {
             .flex_none()
             .flex_row()
             .items_center()
-            .gap(px(6.))
+            .gap(px(S))
             .child(button("prev-day", "‹", &theme).on_click(
                 cx.listener(|this, _, window, cx| this.run(Command::PrevDay, window, cx)),
             ))
@@ -90,51 +100,55 @@ impl Workspace {
                 cx.listener(|this, _, window, cx| this.run(Command::NextDay, window, cx)),
             ));
 
-        // Inset past the traffic lights unless the docked sidebar is under them.
-        let left = if self.sidebar_docked() {
-            16.
+        // With the sidebar docked, the header starts at the outer margin.
+        // Otherwise the traffic lights sit at its left, then the toggle.
+        let docked = self.sidebar_docked();
+        let left = if docked {
+            L
         } else {
-            TRAFFIC_LIGHT_INSET
+            TRAFFIC_LIGHT_X + TRAFFIC_LIGHTS + M
         };
+        let top_row = div()
+            .h(px(TOP_ROW))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(M))
+            .pl(px(left))
+            .pr(px(L))
+            .when(!self.sidebar_visible(), |d| {
+                d.child(self.render_sidebar_toggle(cx))
+            })
+            .child(title);
 
         if compact {
             return div()
                 .flex()
                 .flex_col()
-                .gap(px(10.))
-                .pl(px(12.))
-                .pr(px(12.))
-                .pt(px(8.))
-                .pb(px(12.))
+                .gap(px(M))
+                .pt(px(L))
+                .pb(px(L))
+                .child(top_row.child(nav))
                 .child(
                     div()
+                        .h(px(TOP_ROW))
+                        .px(px(L))
                         .flex()
-                        .flex_row()
                         .items_center()
-                        .gap(px(8.))
-                        .pl(px(TRAFFIC_LIGHT_INSET - 12.))
-                        .child(toggle)
-                        .child(title)
-                        .child(nav),
+                        .child(self.render_search_field(cx)),
                 )
-                .child(div().flex().child(self.render_search_field(cx)))
                 .into_any_element();
         }
 
         div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(12.))
-            .pl(px(left))
-            .pr(px(20.))
-            .pt(px(12.))
-            .pb(px(16.))
-            .child(toggle)
-            .child(title)
-            .child(self.render_search_field(cx))
-            .child(div().w(px(6.)))
-            .child(nav)
+            .pt(px(L))
+            .pb(px(L))
+            .child(
+                top_row
+                    .child(self.render_search_field(cx))
+                    .child(div().w(px(space::S)))
+                    .child(nav),
+            )
             .into_any_element()
     }
 }

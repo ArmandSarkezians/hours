@@ -6,6 +6,8 @@ use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState, MoveDown, MoveUp};
 use gpui_kit::{prelude::*, *};
 
+use super::space;
+
 use super::Workspace;
 use super::card_editor::EditTarget;
 use super::widgets::pill;
@@ -249,8 +251,8 @@ impl Workspace {
         let chip = |id: SharedString, label: String, active: bool| {
             div()
                 .id(id)
-                .px(px(8.))
-                .py(px(2.))
+                .px(px(space::M))
+                .py(px(space::S))
                 .rounded_full()
                 .text_size(px(12.))
                 .cursor_pointer()
@@ -267,9 +269,9 @@ impl Workspace {
             if last_bucket != Some(*bucket) && filter.is_none() {
                 rows.push(
                     div()
-                        .px(px(12.))
-                        .pt(px(10.))
-                        .pb(px(4.))
+                        .px(px(space::M))
+                        .pt(px(space::M))
+                        .pb(px(space::S))
                         .text_size(px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_faint)
@@ -288,9 +290,15 @@ impl Workspace {
             .id("search-results")
             .absolute()
             .occlude()
-            .top(px(if self.compact { 96. } else { 58. }))
-            .right(px(if self.compact { 10. } else { 20. }))
-            .when(self.compact, |d| d.left(px(10.)))
+            // Just under the search field: one top row in wide windows,
+            // two (date, then search) in compact ones.
+            .top(px(if self.compact {
+                space::L + 2. * space::TOP_ROW + space::M + space::S
+            } else {
+                space::L + space::TOP_ROW + space::S
+            }))
+            .right(px(space::L))
+            .when(self.compact, |d| d.left(px(space::L)))
             .when(!self.compact, |d| d.w(px(480.)))
             .max_h(relative(0.7))
             .flex()
@@ -309,8 +317,8 @@ impl Workspace {
                     .flex()
                     .flex_row()
                     .flex_wrap()
-                    .gap(px(6.))
-                    .p(px(10.))
+                    .gap(px(space::M))
+                    .p(px(space::M))
                     .border_b_1()
                     .border_color(theme.border)
                     .child(
@@ -344,12 +352,12 @@ impl Workspace {
                     .flex_shrink(1.)
                     .min_h_0()
                     .overflow_y_scroll()
-                    .pb(px(6.))
+                    .pb(px(space::M))
                     .children(rows)
                     .when(visible.is_empty(), |d| {
                         d.child(
                             div()
-                                .p(px(14.))
+                                .p(px(space::L))
                                 .text_size(px(13.))
                                 .text_color(theme.text_faint)
                                 .child("No matching tasks"),
@@ -379,14 +387,14 @@ impl Workspace {
 
         div()
             .id(("search-row", id as u64))
-            .mx(px(6.))
-            .px(px(8.))
-            .py(px(6.))
+            .mx(px(space::M))
+            .px(px(space::M))
+            .py(px(space::M))
             .rounded(px(8.))
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(10.))
+            .gap(px(space::M))
             .cursor_pointer()
             .when(highlighted, |d| d.bg(theme.button_hover))
             .hover(move |s| s.bg(theme.button_hover))
@@ -424,7 +432,7 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .items_end()
-                    .gap(px(2.))
+                    .gap(px(space::S))
                     .child(pill(card.column.title(), tint).text_size(px(11.)))
                     .when(!when.is_empty(), |d| {
                         d.child(

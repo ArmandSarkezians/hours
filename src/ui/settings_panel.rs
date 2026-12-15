@@ -2,6 +2,8 @@
 
 use gpui_kit::{prelude::*, *};
 
+use super::space;
+
 use super::Workspace;
 use super::widgets::{button, kbd};
 use crate::keymap::Command;
@@ -23,14 +25,14 @@ fn row(label: &'static str, theme: &Theme) -> Div {
         .flex()
         .flex_row()
         .items_center()
-        .gap(px(8.))
+        .gap(px(space::M))
         .min_h(px(30.))
         .child(div().w(px(150.)).text_color(theme.text_muted).child(label))
 }
 
 fn section(title: &'static str, theme: &Theme) -> Div {
     div()
-        .mt(px(10.))
+        .mt(px(space::M))
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme.text_faint)
@@ -47,7 +49,7 @@ impl Workspace {
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(6.))
+                .gap(px(space::M))
                 .child(button((id, 0usize), "−", &theme).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.step_hour(is_start, -1);
@@ -94,8 +96,8 @@ impl Workspace {
                     .overflow_y_scroll()
                     .flex()
                     .flex_col()
-                    .gap(px(6.))
-                    .p(px(24.))
+                    .gap(px(space::M))
+                    .p(px(space::L))
                     .rounded(px(14.))
                     .bg(theme.surface)
                     .border_1()
@@ -198,7 +200,7 @@ impl Workspace {
                     }))
                     .child(
                         div()
-                            .mt(px(10.))
+                            .mt(px(space::M))
                             .flex()
                             .flex_row()
                             .child(div().flex_1())

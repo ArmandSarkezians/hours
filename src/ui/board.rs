@@ -3,6 +3,8 @@
 
 use gpui_kit::{prelude::*, *};
 
+use super::space;
+
 use super::Workspace;
 use super::card::{CARD_WIDTH, DraggedCard};
 use super::card_editor::EditTarget;
@@ -10,9 +12,9 @@ use super::widgets::pill;
 use crate::store::ColumnKey;
 use crate::theme::PaletteColor;
 
-pub const COLUMN_WIDTH: f32 = CARD_WIDTH + 20.;
-const COLUMN_GAP: f32 = 12.;
-const BOARD_PADDING: f32 = 20.;
+pub const COLUMN_WIDTH: f32 = CARD_WIDTH + 2. * space::M;
+const COLUMN_GAP: f32 = space::L;
+const BOARD_PADDING: f32 = space::L;
 
 /// Left edge of column `ix` inside the scrolling board.
 pub fn column_offset(ix: usize) -> f32 {
@@ -34,9 +36,9 @@ impl Workspace {
                     div()
                         .flex()
                         .flex_col()
-                        .gap(px(10.))
-                        .px(px(12.))
-                        .pb(px(24.))
+                        .gap(px(space::M))
+                        .px(px(space::L))
+                        .pb(px(space::L))
                         .children(columns.into_iter().map(|col| self.render_column(col, cx))),
                 )
                 .into_any_element();
@@ -60,7 +62,7 @@ impl Workspace {
                     .items_start()
                     .gap(px(COLUMN_GAP))
                     .px(px(BOARD_PADDING))
-                    .pb(px(20.))
+                    .pb(px(space::L))
                     .children(columns.into_iter().map(|col| self.render_column(col, cx))),
             )
             .into_any_element()
@@ -110,10 +112,10 @@ impl Workspace {
                     .flex()
                     .flex_row()
                     .items_center()
-                    .gap(px(8.))
-                    .px(px(10.))
-                    .pt(px(10.))
-                    .pb(px(6.))
+                    .gap(px(space::M))
+                    .px(px(space::M))
+                    .pt(px(space::M))
+                    .pb(px(space::M))
                     .child(pill(column.title(), tint))
                     .when(is_current_hour, |d| {
                         d.child(div().size(px(6.)).rounded_full().bg(tint.accent))
@@ -180,7 +182,7 @@ impl Workspace {
                             .restrict_scroll_to_axis()
                     })
                     .when(compact, |d| d.pb(px(if count > 0 { 6. } else { 2. })))
-                    .px(px(10.))
+                    .px(px(space::M))
                     .flex()
                     .flex_col()
                     .children(cards.iter().map(|card| self.render_card(card, tint, cx))),
@@ -190,11 +192,11 @@ impl Workspace {
                 d.child(
                     div()
                         .id("new-card")
-                        .mx(px(10.))
-                        .mt(px(4.))
-                        .mb(px(10.))
-                        .px(px(10.))
-                        .py(px(7.))
+                        .mx(px(space::M))
+                        .mt(px(space::S))
+                        .mb(px(space::M))
+                        .px(px(space::M))
+                        .py(px(space::M))
                         .rounded(px(8.))
                         .border_1()
                         .border_color(tint.accent.opacity(if theme.dark { 0.25 } else { 0.3 }))
@@ -208,7 +210,7 @@ impl Workspace {
                         ),
                 )
             })
-            .when(compact, |d| d.pb(px(4.)))
+            .when(compact, |d| d.pb(px(space::S)))
     }
 
     fn render_color_picker(
@@ -219,9 +221,9 @@ impl Workspace {
     ) -> impl IntoElement + use<> {
         let theme = self.theme;
         div()
-            .mx(px(10.))
-            .mb(px(6.))
-            .p(px(6.))
+            .mx(px(space::M))
+            .mb(px(space::M))
+            .p(px(space::M))
             .rounded(px(8.))
             .bg(theme.surface)
             .border_1()
@@ -229,7 +231,7 @@ impl Workspace {
             .flex()
             .flex_row()
             .flex_wrap()
-            .gap(px(6.))
+            .gap(px(space::M))
             .children(PaletteColor::ALL.into_iter().map(|color| {
                 let tint = theme.tint(color);
                 div()

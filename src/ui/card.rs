@@ -2,6 +2,8 @@
 
 use gpui_kit::{prelude::*, *};
 
+use super::space;
+
 use super::Workspace;
 use super::card_editor::EditTarget;
 use crate::store::{Card, CardId, ColumnKey};
@@ -22,8 +24,8 @@ impl Render for DraggedCard {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
             .w(px(CARD_WIDTH))
-            .px(px(12.))
-            .py(px(9.))
+            .px(px(space::M))
+            .py(px(space::M))
             .rounded(px(8.))
             .bg(self.tint.card_hover)
             .text_color(self.text)
@@ -65,9 +67,9 @@ impl Workspace {
             .child(
                 div()
                     .h(px(2.))
-                    .mx(px(4.))
+                    .mx(px(space::S))
                     .rounded(px(1.))
-                    .mb(px(4.))
+                    .mb(px(space::S))
                     .drag_over::<DraggedCard>(move |s, dragged, _, _| {
                         if dragged.id == id {
                             s
@@ -79,8 +81,8 @@ impl Workspace {
             .child(
                 div()
                     .w_full()
-                    .px(px(12.))
-                    .py(px(9.))
+                    .px(px(space::M))
+                    .py(px(space::M))
                     .rounded(px(8.))
                     .bg(tint.card_bg)
                     .border_1()
@@ -102,7 +104,7 @@ impl Workspace {
                     .when(has_description, |d| {
                         d.child(
                             div()
-                                .mt(px(3.))
+                                .mt(px(space::S))
                                 .text_size(px(12.))
                                 .text_color(theme.text_faint)
                                 .line_clamp(2)

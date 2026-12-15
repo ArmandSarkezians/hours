@@ -9,6 +9,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::card::DraggedCard;
 use super::card_editor::{CardEditor, EditTarget};
+use super::search::Search;
 use super::sidebar::{SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, SidebarResize};
 use crate::keymap::{Command, Shortcut};
 use crate::settings::{Appearance, Settings};
@@ -33,6 +34,7 @@ pub struct Workspace {
     pub(super) color_picker: Option<ColumnKey>,
     /// A dragged card is over the right edge: show the next-day strip.
     pub(super) near_right_edge: bool,
+    pub(super) search: Search,
     pub(super) focus: FocusHandle,
     pub(super) board_scroll: ScrollHandle,
     _appearance: Subscription,
@@ -71,6 +73,8 @@ impl Workspace {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
 
+        let search = Search::new(window, cx);
+
         let mut this = Self {
             store,
             theme: Theme::new(system_dark, settings.bold),
@@ -85,6 +89,7 @@ impl Workspace {
             recording: None,
             color_picker: None,
             near_right_edge: false,
+            search,
             focus,
             board_scroll: ScrollHandle::new(),
             _appearance: appearance,
@@ -137,6 +142,21 @@ impl Workspace {
         self.selected = None;
         self.color_picker = None;
         cx.notify();
+    }
+
+    /// Scrolls the board so `column` is in view.
+    pub(super) fn scroll_to_column(&self, column: ColumnKey) {
+        let Some(ix) = self.columns().iter().position(|c| *c == column) else {
+            return;
+        };
+        let x = super::board::column_offset(ix);
+        let viewport = self.board_scroll.bounds().size.width.as_f32();
+        let current = -self.board_scroll.offset().x.as_f32();
+        let width = super::board::COLUMN_WIDTH;
+        if x < current || x + width > current + viewport {
+            self.board_scroll
+                .set_offset(point(px(-(x - 20.).max(0.)), px(0.)));
+        }
     }
 
     pub(super) fn next_day(&self) -> NaiveDate {
@@ -295,6 +315,11 @@ impl Workspace {
             return;
         }
 
+        // Typing in the search field must not trigger board shortcuts.
+        if self.search.is_focused(window, cx) {
+            return;
+        }
+
         if self.editor.is_some() {
             if pressed.key == "escape" || (pressed.cmd && pressed.key == "enter") {
                 self.close_editor(true, window, cx);
@@ -357,6 +382,7 @@ impl Workspace {
         }
 
         match command {
+            Command::Search => self.focus_search(window, cx),
             Command::NewCard => {
                 let target = EditTarget::New {
                     day: Some(self.day),
@@ -551,6 +577,9 @@ impl Render for Workspace {
             })
             .when_some(self.editor.as_ref(), |this, _| {
                 this.child(self.render_card_editor(cx))
+            })
+            .when(self.search.open && self.editor.is_none(), |this| {
+                this.child(self.render_search_results(cx))
             })
             .when(self.settings_open, |this| {
                 this.child(self.render_settings(cx))

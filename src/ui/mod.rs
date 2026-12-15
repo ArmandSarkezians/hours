@@ -6,6 +6,7 @@ mod card;
 mod card_editor;
 mod header;
 mod next_day_zone;
+mod search;
 mod settings_panel;
 mod sidebar;
 mod widgets;

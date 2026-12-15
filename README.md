@@ -8,7 +8,8 @@ A fast, local, hour-by-hour daily planner for macOS, built with Rust and [GPUI](
 - Drag a card into the right 10% of the window to reveal the next-day strip, and drop it there to send it to the next day's To-Do.
 - Everything is draggable. Click a card to edit its title and description.
 - Pastel or bold colors per column, light and dark mode (follows the system by default).
-- Configurable keyboard shortcuts.
+- Search across today, upcoming, past, done and long-running tasks.
+- Configurable keyboard shortcuts (Settings is in the Hours menu).
 - No account. Data lives in a local SQLite file.
 
 ## Build and run
@@ -31,10 +32,11 @@ Stored in `~/Library/Application Support/Hours/hours.db`. Set `HOURS_DB=/path/to
 
 ## Default shortcuts
 
-All of these can be changed in Settings (`⌘,`).
+All of these can be changed in Settings (Hours menu, or `⌘,`).
 
 | Key | Action |
 |---|---|
+| `⌘F` | Search all tasks (↑ ↓ to pick, ↵ to open, esc to clear) |
 | `N` / `⇧N` | New card / new long-running task |
 | `← → ↑ ↓` | Move selection |
 | `⌥` + arrows | Move the selected card |
@@ -70,6 +72,7 @@ src/
     next_day_zone.rs drop strip for the next day
     card_editor.rs   edit modal
     settings_panel.rs settings modal
+    search.rs        header search and results
     widgets.rs       small shared elements
 scripts/bundle.sh    builds Hours.app
 ```

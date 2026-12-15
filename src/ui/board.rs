@@ -9,7 +9,14 @@ use super::widgets::pill;
 use crate::store::ColumnKey;
 use crate::theme::PaletteColor;
 
-const COLUMN_WIDTH: f32 = CARD_WIDTH + 20.;
+pub const COLUMN_WIDTH: f32 = CARD_WIDTH + 20.;
+const COLUMN_GAP: f32 = 12.;
+const BOARD_PADDING: f32 = 20.;
+
+/// Left edge of column `ix` inside the scrolling board.
+pub fn column_offset(ix: usize) -> f32 {
+    BOARD_PADDING + ix as f32 * (COLUMN_WIDTH + COLUMN_GAP)
+}
 
 impl Workspace {
     pub(super) fn render_board(
@@ -35,8 +42,8 @@ impl Workspace {
                     .flex()
                     .flex_row()
                     .items_start()
-                    .gap(px(12.))
-                    .px(px(20.))
+                    .gap(px(COLUMN_GAP))
+                    .px(px(BOARD_PADDING))
                     .pb(px(20.))
                     .children(columns.into_iter().map(|col| self.render_column(col, cx))),
             )
@@ -52,7 +59,6 @@ impl Workspace {
             if self.day == self.today && chrono::Timelike::hour(&chrono::Local::now()) == h as u32);
         let picker_open = self.color_picker == Some(column);
         let day = self.day;
-        let selected_col = self.selected_column == column && self.selected.is_none();
 
         div()
             .id(SharedString::from(format!("col-{}", column.as_db())))
@@ -64,11 +70,7 @@ impl Workspace {
             .rounded(px(10.))
             .bg(tint.column_bg)
             .border_1()
-            .border_color(if selected_col {
-                theme.selection.opacity(0.6)
-            } else {
-                theme.border.opacity(0.0)
-            })
+            .border_color(theme.border.opacity(0.0))
             .drag_over::<DraggedCard>(move |s, _, _, _| s.border_color(tint.accent.opacity(0.7)))
             .on_drop(cx.listener(move |this, dragged: &DraggedCard, _, cx| {
                 this.drop_card(dragged.id, column, None, cx);

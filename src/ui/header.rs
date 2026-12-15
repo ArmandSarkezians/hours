@@ -34,6 +34,8 @@ impl Workspace {
                     .flex_row()
                     .items_center()
                     .gap(px(6.))
+                    .child(self.render_search_field(cx))
+                    .child(div().w(px(6.)))
                     .child(button("prev-day", "‹", &theme).on_click(
                         cx.listener(|this, _, window, cx| this.run(Command::PrevDay, window, cx)),
                     ))

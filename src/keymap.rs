@@ -9,6 +9,7 @@ use gpui_kit::Keystroke;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Command {
+    Search,
     NewCard,
     NewSidebarTask,
     SelectLeft,
@@ -34,7 +35,8 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Command; 22] = [
+    pub const ALL: [Command; 23] = [
+        Self::Search,
         Self::NewCard,
         Self::NewSidebarTask,
         Self::SelectLeft,
@@ -62,6 +64,7 @@ impl Command {
     /// Stable identifier stored in the database.
     pub fn name(self) -> &'static str {
         match self {
+            Self::Search => "search",
             Self::NewCard => "new_card",
             Self::NewSidebarTask => "new_sidebar_task",
             Self::SelectLeft => "select_left",
@@ -93,6 +96,7 @@ impl Command {
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Search => "Search all tasks",
             Self::NewCard => "New card",
             Self::NewSidebarTask => "New long-running task",
             Self::SelectLeft => "Select column to the left",
@@ -120,6 +124,7 @@ impl Command {
 
     pub fn default_shortcut(self) -> Shortcut {
         let s = match self {
+            Self::Search => "cmd-f",
             Self::NewCard => "n",
             Self::NewSidebarTask => "shift-n",
             Self::SelectLeft => "left",

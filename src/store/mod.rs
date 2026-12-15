@@ -99,6 +99,20 @@ impl Store {
         hours
     }
 
+    /// Full-text-ish search over every card. Memory and the database are
+    /// always in step (writes are synchronous), so the database is the
+    /// source for days that are not loaded.
+    pub fn search(&self, query: &str, limit: usize) -> Vec<Card> {
+        let query = query.trim();
+        if query.is_empty() {
+            return Vec::new();
+        }
+        self.db.search(query, limit).unwrap_or_else(|err| {
+            eprintln!("hours: search failed: {err:#}");
+            Vec::new()
+        })
+    }
+
     pub fn get(&self, id: CardId) -> Option<&Card> {
         self.sidebar
             .iter()
@@ -488,6 +502,52 @@ mod tests {
         assert_eq!(s.get(b).unwrap().day, Some(day(13)));
         assert_eq!(s.get(side).unwrap().column, ColumnKey::Sidebar);
         assert_eq!(s.rollover(day(14)), 0);
+    }
+
+    #[test]
+    fn search_finds_everything_and_escapes_wildcards() {
+        let mut s = store();
+        s.create(
+            "Book UK flight".into(),
+            "".into(),
+            Some(day(1)),
+            ColumnKey::Done,
+        );
+        s.create(
+            "Gym".into(),
+            "flight of stairs".into(),
+            Some(day(20)),
+            ColumnKey::Hour(9),
+        );
+        s.create(
+            "Long flight plan".into(),
+            "".into(),
+            None,
+            ColumnKey::Sidebar,
+        );
+        s.create(
+            "100% done".into(),
+            "".into(),
+            Some(day(14)),
+            ColumnKey::Todo,
+        );
+        s.create(
+            "1000 done".into(),
+            "".into(),
+            Some(day(14)),
+            ColumnKey::Todo,
+        );
+        let hits: Vec<String> = s
+            .search("FLIGHT", 50)
+            .into_iter()
+            .map(|c| c.title)
+            .collect();
+        assert_eq!(hits.len(), 3);
+        // Title matches rank above description matches.
+        assert_eq!(hits.last().unwrap(), "Gym");
+        let pct: Vec<String> = s.search("0%", 50).into_iter().map(|c| c.title).collect();
+        assert_eq!(pct, ["100% done"]);
+        assert!(s.search("   ", 50).is_empty());
     }
 
     #[test]

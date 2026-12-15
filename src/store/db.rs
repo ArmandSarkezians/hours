@@ -98,6 +98,22 @@ impl Db {
         Ok(rows.filter_map(|r| r.ok()).flatten().collect())
     }
 
+    /// Cards whose title or description contains `query` (case-insensitive
+    /// for ASCII), across every day and the sidebar.
+    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<Card>> {
+        let escaped = query
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        let pattern = format!("%{escaped}%");
+        self.query_cards(
+            "WHERE title LIKE ?1 ESCAPE '\\' OR description LIKE ?1 ESCAPE '\\'
+             ORDER BY (title LIKE ?1 ESCAPE '\\') DESC, day DESC, position
+             LIMIT ?2",
+            rusqlite::params![pattern, limit as i64],
+        )
+    }
+
     pub fn upsert(&self, card: &Card) -> Result<()> {
         self.conn
             .prepare_cached(

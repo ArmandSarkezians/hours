@@ -5,6 +5,7 @@ mod keymap;
 mod settings;
 mod store;
 mod theme;
+mod tui;
 mod ui;
 
 use std::cell::RefCell;
@@ -74,6 +75,14 @@ fn main() {
             std::process::exit(1);
         }
     };
+
+    if args.first().map(String::as_str) == Some("tui") {
+        if let Err(err) = tui::run(store, ui::today()) {
+            eprintln!("hours: {err:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
 
     if !args.is_empty() {
         let today = ui::today();

@@ -39,6 +39,28 @@ terminal) and the board turns into one vertical list: To-Do, each hour, Done.
 The long-running sidebar becomes a drawer behind the button left of the date,
 or `⌘\\`.
 
+## In a terminal: `hours tui`
+
+The same planner in a terminal tab (cmux, iTerm, anything), in the narrow
+layout: long-running tasks on the left, the day's columns stacked on the
+right. It shares the database with the app and the CLI, so all three stay
+in sync within a second.
+
+| Key | Action |
+|---|---|
+| `j` `k` / `↓` `↑` | Select |
+| `J` `K` | Move the card to the next / previous column |
+| `⌥j` `⌥k` | Reorder within the column |
+| `h` `l` / `←` `→` | Previous / next day; `t` today |
+| `n` / `N` | New card in the selected column / new long-running task |
+| `enter` / `d` | Edit title / description |
+| `space` | Mark done or reopen |
+| `>` | Send to tomorrow's To-Do |
+| `m` | Card to long-running, or long-running task to To-Do |
+| `D` | Delete; `u` / `U` undo / redo |
+| `tab` / `s` | Switch pane / show or hide long-running |
+| `/` | Search; `?` all keys; `q` quit |
+
 ## Command line (for you and your agents)
 
 `scripts/bundle.sh --install` links `hours` into `~/.local/bin`. It writes to
@@ -57,6 +79,7 @@ hours move 42 --at 4pm                     # or --day +1, or --long
 hours edit 42 --title "New title"
 hours rm 42
 hours open                                 # open the app
+hours tui                                  # the planner in this terminal
 ```
 
 Run `hours help` for everything. To let a coding agent use it, add a line
@@ -92,6 +115,7 @@ In the card editor, `Esc` or `⌘↵` saves and closes.
 src/
   main.rs            app entry, window, menu; arguments mean CLI mode
   cli.rs             the `hours` command line
+  tui/               `hours tui`: state and keys, view, text input
   keymap.rs          commands and configurable shortcuts
   settings.rs        persisted user settings
   theme.rs           palette (pastel/bold × light/dark)

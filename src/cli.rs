@@ -15,6 +15,7 @@ hours: an hour-by-hour daily planner
 
 USAGE
   hours open                    Open the app
+  hours tui                     The planner in this terminal (? for keys)
   hours add TITLE [options]     Add a card (to today's To-Do by default)
       -d, --desc TEXT             Description
       --day DAY                   today, tomorrow, yesterday, +N, -N, mon..sun, or YYYY-MM-DD

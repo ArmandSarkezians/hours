@@ -110,7 +110,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn refresh_search(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn refresh_search(&mut self, cx: &mut Context<Self>) {
         let query = self.search.input.read(cx).value().to_string();
         let today = self.today;
         let mut results: Vec<(Bucket, Card)> = self
@@ -198,7 +198,8 @@ impl Workspace {
         let theme = self.theme;
         div()
             .id("search-field")
-            .w(px(260.))
+            .when(self.compact, |d| d.flex_1())
+            .when(!self.compact, |d| d.w(px(260.)))
             .rounded(px(8.))
             .bg(theme.button_bg)
             .border_1()
@@ -286,9 +287,11 @@ impl Workspace {
         div()
             .id("search-results")
             .absolute()
-            .top(px(58.))
-            .right(px(20.))
-            .w(px(480.))
+            .occlude()
+            .top(px(if self.compact { 96. } else { 58. }))
+            .right(px(if self.compact { 10. } else { 20. }))
+            .when(self.compact, |d| d.left(px(10.)))
+            .when(!self.compact, |d| d.w(px(480.)))
             .max_h(relative(0.7))
             .flex()
             .flex_col()

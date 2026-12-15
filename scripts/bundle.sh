@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds Hours.app into ./dist. Usage: scripts/bundle.sh [--debug] [--install]
 #   --debug    bundle the debug build (faster to compile)
-#   --install  copy the bundle into ~/Applications
+#   --install  copy the bundle into ~/Applications and link the `hours`
+#              command into ~/.local/bin
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -57,4 +58,9 @@ if $install; then
   rm -rf "$HOME/Applications/$name.app"
   cp -R "$app" "$HOME/Applications/"
   echo "installed to ~/Applications/$name.app"
+  if [[ $profile == release ]]; then
+    mkdir -p "$HOME/.local/bin"
+    ln -sf "$HOME/Applications/Hours.app/Contents/MacOS/hours" "$HOME/.local/bin/hours"
+    echo "linked ~/.local/bin/hours (make sure ~/.local/bin is on your PATH)"
+  fi
 fi

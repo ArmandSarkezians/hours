@@ -32,6 +32,39 @@ scripts/bundle.sh --install
 
 Stored in `~/Library/Application Support/Hours/hours.db`. Set `HOURS_DB=/path/to/file.db` to use a different file.
 
+## Narrow window
+
+Make the window narrower than 640 px (say, a quarter of the screen beside a
+terminal) and the board turns into one vertical list: To-Do, each hour, Done.
+The long-running sidebar becomes a drawer behind the button left of the date,
+or `⌘\\`.
+
+## Command line (for you and your agents)
+
+`scripts/bundle.sh --install` links `hours` into `~/.local/bin`. It writes to
+the same database as the app, and an open window picks changes up within a
+second.
+
+```sh
+hours add "Review the auth PR" --at 2pm -d "check token refresh"
+hours add "Pay rent" --day tomorrow
+hours add "Learn Rust async" --long        # long-running sidebar
+hours list                                 # today, by column
+hours list --day fri --json
+hours search rent
+hours done 42
+hours move 42 --at 4pm                     # or --day +1, or --long
+hours edit 42 --title "New title"
+hours rm 42
+hours open                                 # open the app
+```
+
+Run `hours help` for everything. To let a coding agent use it, add a line
+like this to its instructions (for example `CLAUDE.md`):
+
+> Track my tasks with the `hours` CLI: `hours add "…" --at 3pm`,
+> `hours list --json`, `hours done ID`. Run `hours help` for more.
+
 ## Default shortcuts
 
 All of these can be changed in Settings (Hours menu, or `⌘,`).
@@ -57,7 +90,8 @@ In the card editor, `Esc` or `⌘↵` saves and closes.
 
 ```
 src/
-  main.rs            app entry, window, menu
+  main.rs            app entry, window, menu; arguments mean CLI mode
+  cli.rs             the `hours` command line
   keymap.rs          commands and configurable shortcuts
   settings.rs        persisted user settings
   theme.rs           palette (pastel/bold × light/dark)
@@ -67,10 +101,10 @@ src/
     mod.rs           in-memory state, moves, rollover, undo/redo
   ui/
     workspace.rs     root view, selection, key handling
-    header.rs        date and day navigation
-    board.rs         columns and color picker
+    header.rs        sidebar toggle, date, search, day navigation
+    board.rs         columns (row, or vertical list when narrow), color picker
     card.rs          card view and drag payload
-    sidebar.rs       long-running tasks
+    sidebar.rs       long-running tasks; drawer in narrow windows
     next_day_zone.rs drop strip for the next day
     card_editor.rs   edit modal
     settings_panel.rs settings modal

@@ -10,6 +10,8 @@ use crate::theme::PaletteColor;
 
 /// Share of the window width, from the right, that reveals the strip.
 pub const EDGE_FRACTION: f32 = 0.10;
+/// Narrow windows still get a usable target.
+pub const EDGE_MIN_WIDTH: f32 = 72.;
 
 impl Workspace {
     /// Tracks whether a dragged card is near the right edge.
@@ -18,8 +20,16 @@ impl Workspace {
         event: &DragMoveEvent<DraggedCard>,
         cx: &mut Context<Self>,
     ) {
+        // Picking a card up from the drawer reveals the board to drop on.
+        // The drawer moves off-screen rather than unmounting: GPUI drops the
+        // mouse-up if the element a drag started from disappears.
+        if self.drawer_open && !self.drawer_stashed {
+            self.drawer_stashed = true;
+            cx.notify();
+        }
         let bounds = event.bounds;
-        let threshold = bounds.origin.x + bounds.size.width * (1. - EDGE_FRACTION);
+        let zone = (bounds.size.width.as_f32() * EDGE_FRACTION).max(EDGE_MIN_WIDTH);
+        let threshold = bounds.origin.x + bounds.size.width - px(zone);
         let near = event.event.position.x >= threshold;
         if near != self.near_right_edge {
             self.near_right_edge = near;
@@ -49,6 +59,7 @@ impl Workspace {
             .bottom_0()
             .right_0()
             .w(relative(EDGE_FRACTION))
+            .min_w(px(EDGE_MIN_WIDTH))
             .flex()
             .flex_col()
             .items_end()

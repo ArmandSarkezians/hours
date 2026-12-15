@@ -25,8 +25,9 @@ struct Change {
 
 pub struct Store {
     db: Db,
-    next_id: CardId,
     sidebar: Vec<Card>,
+    /// `PRAGMA data_version` when we last read; see `reload_if_changed`.
+    data_version: i64,
     days: HashMap<NaiveDate, Vec<Card>>,
     undo: Vec<Vec<Change>>,
     redo: Vec<Vec<Change>>,
@@ -40,11 +41,11 @@ impl Store {
     }
 
     pub fn with_db(db: Db) -> Result<Self> {
-        let next_id = db.max_id()? + 1;
         let sidebar = db.sidebar_cards()?;
+        let data_version = db.data_version()?;
         Ok(Self {
             db,
-            next_id,
+            data_version,
             sidebar,
             days: HashMap::new(),
             undo: Vec::new(),
@@ -66,6 +67,24 @@ impl Store {
             });
             self.days.insert(day, cards);
         }
+    }
+
+    /// Re-reads from disk if another process (the `hours` command line)
+    /// wrote since we last looked. Returns whether anything changed.
+    /// One cheap pragma when nothing did.
+    pub fn reload_if_changed(&mut self) -> bool {
+        let Ok(version) = self.db.data_version() else {
+            return false;
+        };
+        if version == self.data_version {
+            return false;
+        }
+        self.data_version = version;
+        if let Ok(sidebar) = self.db.sidebar_cards() {
+            self.sidebar = sidebar;
+        }
+        self.days.clear();
+        true
     }
 
     pub fn sidebar(&self) -> &[Card] {
@@ -137,11 +156,9 @@ impl Store {
         if let Some(day) = day {
             self.ensure_day(day);
         }
-        let id = self.next_id;
-        self.next_id += 1;
         let now = Utc::now().timestamp();
-        let card = Card {
-            id,
+        let mut card = Card {
+            id: 0,
             title,
             description,
             day,
@@ -150,6 +167,14 @@ impl Store {
             column,
             created_at: now,
         };
+        match self.db.insert(&card) {
+            Ok(id) => card.id = id,
+            Err(err) => {
+                eprintln!("hours: could not save new card: {err:#}");
+                return 0;
+            }
+        }
+        let id = card.id;
         self.commit(vec![Change {
             before: None,
             after: Some(card),
@@ -564,5 +589,42 @@ mod tests {
         s.ensure_day(day(14));
         assert_eq!(titles(&s, day(14), ColumnKey::Hour(11)), ["long"]);
         let _ = std::fs::remove_file(&path);
+    }
+}
+
+#[cfg(test)]
+mod reload_tests {
+    use super::*;
+    use crate::store::model::ColumnKey;
+
+    #[test]
+    fn sees_writes_from_another_connection() {
+        let dir = std::env::temp_dir().join(format!("hours-reload-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("t.db");
+        let _ = std::fs::remove_file(&path);
+        let day = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
+
+        let mut app = Store::open(&path).unwrap();
+        app.ensure_day(day);
+        assert!(!app.reload_if_changed());
+
+        let mut cli = Store::open(&path).unwrap();
+        let id = cli.create(
+            "from cli".into(),
+            String::new(),
+            Some(day),
+            ColumnKey::Hour(9),
+        );
+        assert!(id > 0);
+
+        assert!(app.reload_if_changed());
+        app.ensure_day(day);
+        assert_eq!(app.get(id).map(|c| c.title.as_str()), Some("from cli"));
+
+        // The app's own writes do not count as outside changes.
+        app.create("from app".into(), String::new(), Some(day), ColumnKey::Todo);
+        assert!(!app.reload_if_changed());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

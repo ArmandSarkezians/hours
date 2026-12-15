@@ -1,5 +1,6 @@
 //! Hours: an hour-by-hour daily planner.
 
+mod cli;
 mod keymap;
 mod settings;
 mod store;
@@ -17,6 +18,9 @@ use crate::ui::Workspace;
 
 actions!(hours, [Quit, OpenSettings]);
 
+/// The installed app, for `hours open`.
+const BUNDLE_ID: &str = "app.hours.planner";
+
 fn data_path() -> PathBuf {
     if let Ok(path) = std::env::var("HOURS_DB") {
         return PathBuf::from(path);
@@ -27,15 +31,60 @@ fn data_path() -> PathBuf {
         .join("hours.db")
 }
 
+/// `HOURS_WINDOW_SIZE=420x900` opens the window at that size.
+fn initial_window_size() -> Size<Pixels> {
+    std::env::var("HOURS_WINDOW_SIZE")
+        .ok()
+        .and_then(|v| {
+            let (w, h) = v.split_once('x')?;
+            Some(size(px(w.parse().ok()?), px(h.parse().ok()?)))
+        })
+        .unwrap_or(size(px(1440.), px(880.)))
+}
+
 fn main() {
+    // Arguments mean command-line mode. (Finder may pass `-psn_…` on launch.)
+    let args: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|a| !a.starts_with("-psn_"))
+        .collect();
+    if matches!(
+        args.first().map(String::as_str),
+        Some("help" | "-h" | "--help")
+    ) {
+        println!("{}", cli::HELP);
+        return;
+    }
+    if args.first().map(String::as_str) == Some("open") {
+        let status = std::process::Command::new("open")
+            .args(["-b", BUNDLE_ID])
+            .status();
+        std::process::exit(if status.is_ok_and(|s| s.success()) {
+            0
+        } else {
+            1
+        });
+    }
+
     let path = data_path();
-    let store = match Store::open(&path) {
+    let mut store = match Store::open(&path) {
         Ok(store) => store,
         Err(err) => {
             eprintln!("hours: could not open {}: {err:#}", path.display());
             std::process::exit(1);
         }
     };
+
+    if !args.is_empty() {
+        let today = ui::today();
+        // Same as launching the app: yesterday's unfinished cards move to today.
+        store.rollover(today);
+        if let Err(err) = cli::run(args, &mut store, today) {
+            eprintln!("hours: {err:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
 
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);
@@ -64,7 +113,7 @@ fn main() {
         });
         cx.on_window_closed(|cx, _| cx.quit()).detach();
 
-        let bounds = Bounds::centered(None, size(px(1440.), px(880.)), cx);
+        let bounds = Bounds::centered(None, initial_window_size(), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
@@ -72,7 +121,7 @@ fn main() {
                 appears_transparent: true,
                 traffic_light_position: Some(point(px(14.), px(14.))),
             }),
-            window_min_size: Some(size(px(720.), px(480.))),
+            window_min_size: Some(size(px(340.), px(420.))),
             ..Default::default()
         };
         gpui_kit::open_window(options, cx, move |window, cx| {

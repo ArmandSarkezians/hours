@@ -34,12 +34,21 @@ pub struct Workspace {
     pub(super) color_picker: Option<ColumnKey>,
     /// A dragged card is over the right edge: show the next-day strip.
     pub(super) near_right_edge: bool,
+    /// Narrow window: vertical board, sidebar as a drawer.
+    pub(super) compact: bool,
+    /// The sidebar drawer is showing (compact mode only, not persisted).
+    pub(super) drawer_open: bool,
+    /// A drag started in the drawer: it is parked off-screen until the drop.
+    pub(super) drawer_stashed: bool,
     pub(super) search: Search,
     pub(super) focus: FocusHandle,
     pub(super) board_scroll: ScrollHandle,
     _appearance: Subscription,
     _clock: Task<()>,
 }
+
+/// Below this window width the board stacks vertically.
+pub const COMPACT_WIDTH: f32 = 640.;
 
 pub fn today() -> NaiveDate {
     Local::now().date_naive()
@@ -58,13 +67,23 @@ impl Workspace {
             this.apply_theme(window, cx);
         });
 
-        // Notice midnight while the app stays open.
+        // Once a second: pick up cards the `hours` command line wrote, and
+        // notice midnight while the app stays open.
         let clock = cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor()
-                    .timer(Duration::from_secs(30))
-                    .await;
-                if this.update(cx, |this, cx| this.check_date(cx)).is_err() {
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+                let alive = this.update(cx, |this, cx| {
+                    if this.store.reload_if_changed() {
+                        this.store.ensure_day(this.day);
+                        this.selected = this.selected.filter(|id| this.store.get(*id).is_some());
+                        if this.search.open {
+                            this.refresh_search(cx);
+                        }
+                        cx.notify();
+                    }
+                    this.check_date(cx);
+                });
+                if alive.is_err() {
                     break;
                 }
             }
@@ -89,6 +108,9 @@ impl Workspace {
             recording: None,
             color_picker: None,
             near_right_edge: false,
+            compact: false,
+            drawer_open: false,
+            drawer_stashed: false,
             search,
             focus,
             board_scroll: ScrollHandle::new(),
@@ -146,6 +168,9 @@ impl Workspace {
 
     /// Scrolls the board so `column` is in view.
     pub(super) fn scroll_to_column(&self, column: ColumnKey) {
+        if self.compact {
+            return;
+        }
         let Some(ix) = self.columns().iter().position(|c| *c == column) else {
             return;
         };
@@ -350,6 +375,23 @@ impl Workspace {
         }
     }
 
+    /// Shows or hides the long-running sidebar: a drawer when compact,
+    /// a persisted panel otherwise.
+    pub(super) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        if self.compact {
+            self.drawer_open = !self.drawer_open;
+        } else {
+            self.settings.sidebar_open = !self.settings.sidebar_open;
+            self.save_settings();
+        }
+        cx.notify();
+    }
+
+    /// Whether the sidebar takes up space beside the board.
+    pub(super) fn sidebar_docked(&self) -> bool {
+        !self.compact && self.settings.sidebar_open
+    }
+
     /// Opens the settings panel (also reached from the app menu).
     pub fn open_settings(&mut self, cx: &mut Context<Self>) {
         if let Some(editor) = self.editor.take() {
@@ -494,10 +536,7 @@ impl Workspace {
             }
             Command::NextDay => self.go_to_day(self.next_day(), cx),
             Command::Today => self.go_to_day(self.today, cx),
-            Command::ToggleSidebar => {
-                self.settings.sidebar_open = !self.settings.sidebar_open;
-                self.save_settings();
-            }
+            Command::ToggleSidebar => self.toggle_sidebar(cx),
             Command::ToggleBold => {
                 self.settings.bold = !self.settings.bold;
                 self.save_settings();
@@ -527,8 +566,19 @@ impl Render for Workspace {
         let theme = self.theme;
         if !cx.has_active_drag() {
             self.near_right_edge = false;
+            if self.drawer_stashed {
+                self.drawer_stashed = false;
+                self.drawer_open = false;
+            }
         }
         let show_next_day = self.near_right_edge && cx.has_active_drag();
+        let compact = window.viewport_size().width < px(COMPACT_WIDTH);
+        if compact != self.compact {
+            self.compact = compact;
+            self.drawer_open = false;
+            // The board switches scroll axis; start from the top/left.
+            self.board_scroll.set_offset(point(px(0.), px(0.)));
+        }
         div()
             .id("workspace")
             .track_focus(&self.focus)
@@ -559,7 +609,7 @@ impl Render for Workspace {
             .text_color(theme.text)
             .font_family(".SystemUIFont")
             .text_size(px(14.))
-            .when(self.settings.sidebar_open, |this| {
+            .when(self.sidebar_docked(), |this| {
                 this.child(self.render_sidebar(cx))
             })
             .child(
@@ -572,6 +622,9 @@ impl Render for Workspace {
                     .child(self.render_header(cx))
                     .child(self.render_board(window, cx)),
             )
+            .when(self.compact && self.drawer_open, |this| {
+                this.child(self.render_drawer(cx))
+            })
             .when(show_next_day, |this| {
                 this.child(self.render_next_day_zone(cx))
             })

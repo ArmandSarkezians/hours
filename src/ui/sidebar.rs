@@ -31,7 +31,11 @@ impl Workspace {
         div()
             .id("sidebar")
             .relative()
-            .w(px(self.settings.sidebar_width))
+            .w(px(if self.compact {
+                self.settings.sidebar_width.min(300.)
+            } else {
+                self.settings.sidebar_width
+            }))
             .flex_none()
             .h_full()
             .flex()
@@ -75,7 +79,7 @@ impl Workspace {
                             .bg(theme.button_hover)
                             .cursor_pointer()
                             .hover(move |s| s.bg(theme.text.opacity(0.2)))
-                            .child(plus_icon(10., 1.5, theme.text))
+                            .child(super::widgets::plus_icon(10., 1.5, theme.text))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_editor(EditTarget::New { day: None, column: ColumnKey::Sidebar }, window, cx);
                             })),
@@ -118,31 +122,40 @@ impl Workspace {
     }
 }
 
-/// A plus sign drawn from two bars, so it is centered exactly (a text "+"
-/// sits wherever the font's metrics put it).
-fn plus_icon(size: f32, thickness: f32, color: Hsla) -> Div {
-    let offset = (size - thickness) / 2.;
-    div()
-        .relative()
-        .size(px(size))
-        .child(
-            div()
-                .absolute()
-                .left_0()
-                .top(px(offset))
-                .w(px(size))
-                .h(px(thickness))
-                .rounded(px(1.))
-                .bg(color),
-        )
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .left(px(offset))
-                .h(px(size))
-                .w(px(thickness))
-                .rounded(px(1.))
-                .bg(color),
-        )
+impl Workspace {
+    /// The sidebar as a slide-over drawer for compact windows.
+    pub(super) fn render_drawer(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let theme = self.theme;
+        // While a drag that started here is in flight the drawer is parked
+        // off-screen with the same element tree: GPUI loses the drop if the
+        // element a drag started from unmounts.
+        let parked = self.drawer_stashed;
+        div()
+            .id("drawer")
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .when(parked, |d| d.left(px(-4000.)).w(px(400.)))
+            .when(!parked, |d| d.left_0().right_0().occlude())
+            .flex()
+            .flex_row()
+            .child(
+                div()
+                    .h_full()
+                    .flex_none()
+                    .shadow_2xl()
+                    .child(self.render_sidebar(cx)),
+            )
+            .child(
+                div()
+                    .id("drawer-scrim")
+                    .flex_1()
+                    .h_full()
+                    .when(!parked, |d| d.bg(theme.overlay.opacity(0.6)))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.drawer_open = false;
+                        cx.notify();
+                    })),
+            )
+    }
 }

@@ -27,6 +27,23 @@ const MIGRATIONS: &[&str] = &[
      CREATE INDEX cards_day ON cards(day, column_key, position);
      CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
      CREATE TABLE column_colors (column_key TEXT PRIMARY KEY, color TEXT NOT NULL);",
+    // v2: AUTOINCREMENT, so ids are never reused. The app and the `hours`
+    // command line both write to this file; a reused id could let one
+    // process's undo overwrite a card the other created.
+    "CREATE TABLE cards_v2 (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        title        TEXT NOT NULL,
+        description  TEXT NOT NULL DEFAULT '',
+        day          TEXT,
+        column_key   TEXT NOT NULL,
+        position     REAL NOT NULL,
+        created_at   INTEGER NOT NULL,
+        completed_at INTEGER
+     );
+     INSERT INTO cards_v2 SELECT * FROM cards;
+     DROP TABLE cards;
+     ALTER TABLE cards_v2 RENAME TO cards;
+     CREATE INDEX cards_day ON cards(day, column_key, position);",
 ];
 
 pub struct Db {
@@ -53,6 +70,8 @@ impl Db {
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;",
         )?;
+        // Another process (the app or the CLI) may hold the write lock briefly.
+        conn.busy_timeout(std::time::Duration::from_secs(2))?;
         let version: usize = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         for (i, sql) in MIGRATIONS.iter().enumerate().skip(version) {
             let tx = conn.unchecked_transaction()?;
@@ -63,10 +82,39 @@ impl Db {
         Ok(Self { conn })
     }
 
-    pub fn max_id(&self) -> Result<CardId> {
+    /// Inserts a new card, ignoring `card.id`, and returns the id SQLite
+    /// assigned. Ids come from the database, so concurrent writers never
+    /// collide.
+    pub fn insert(&self, card: &Card) -> Result<CardId> {
         Ok(self
             .conn
-            .query_row("SELECT COALESCE(MAX(id), 0) FROM cards", [], |r| r.get(0))?)
+            .prepare_cached(
+                "INSERT INTO cards (title, description, day, column_key, position, created_at, completed_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING id",
+            )?
+            .query_row(
+                params![
+                    card.title,
+                    card.description,
+                    card.day.map(|d| d.to_string()),
+                    card.column.as_db(),
+                    card.position,
+                    card.created_at,
+                    card.completed_at,
+                ],
+                |r| r.get(0),
+            )?)
+    }
+
+    pub fn card(&self, id: CardId) -> Result<Option<Card>> {
+        Ok(self.query_cards("WHERE id = ?1", [id])?.into_iter().next())
+    }
+
+    /// Changes whenever another connection commits to the file.
+    pub fn data_version(&self) -> Result<i64> {
+        Ok(self
+            .conn
+            .query_row("PRAGMA data_version", [], |r| r.get(0))?)
     }
 
     pub fn sidebar_cards(&self) -> Result<Vec<Card>> {

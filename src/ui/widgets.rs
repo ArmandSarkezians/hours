@@ -70,3 +70,32 @@ pub fn primary_button(
         .hover(move |s| s.bg(bg.opacity(0.88)))
         .child(label.into())
 }
+
+/// A plus sign drawn from two bars, so it is centered exactly (a text "+"
+/// sits wherever the font's metrics put it).
+pub fn plus_icon(size: f32, thickness: f32, color: Hsla) -> Div {
+    let offset = (size - thickness) / 2.;
+    div()
+        .relative()
+        .size(px(size))
+        .child(
+            div()
+                .absolute()
+                .left_0()
+                .top(px(offset))
+                .w(px(size))
+                .h(px(thickness))
+                .rounded(px(1.))
+                .bg(color),
+        )
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left(px(offset))
+                .h(px(size))
+                .w(px(thickness))
+                .rounded(px(1.))
+                .bg(color),
+        )
+}

@@ -12,4 +12,4 @@ mod sidebar;
 mod widgets;
 mod workspace;
 
-pub use workspace::Workspace;
+pub use workspace::{Workspace, today};

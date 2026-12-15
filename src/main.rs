@@ -6,14 +6,16 @@ mod store;
 mod theme;
 mod ui;
 
+use std::cell::RefCell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use gpui_kit::{prelude::*, *};
 
 use crate::store::Store;
 use crate::ui::Workspace;
 
-actions!(hours, [Quit]);
+actions!(hours, [Quit, OpenSettings]);
 
 fn data_path() -> PathBuf {
     if let Ok(path) = std::env::var("HOURS_DB") {
@@ -42,9 +44,24 @@ fn main() {
         cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
         cx.set_menus(vec![Menu {
             name: "Hours".into(),
-            items: vec![MenuItem::action("Quit Hours", Quit)],
+            items: vec![
+                MenuItem::action("Settings…", OpenSettings),
+                MenuItem::separator(),
+                MenuItem::action("Quit Hours", Quit),
+            ],
             disabled: false,
         }]);
+
+        // Menu actions reach the workspace even when nothing in it has focus.
+        let workspace: Rc<RefCell<Option<WeakEntity<Workspace>>>> = Rc::default();
+        cx.on_action({
+            let workspace = workspace.clone();
+            move |_: &OpenSettings, cx| {
+                if let Some(ws) = workspace.borrow().as_ref() {
+                    ws.update(cx, |ws, cx| ws.open_settings(cx)).ok();
+                }
+            }
+        });
         cx.on_window_closed(|cx, _| cx.quit()).detach();
 
         let bounds = Bounds::centered(None, size(px(1440.), px(880.)), cx);
@@ -59,7 +76,9 @@ fn main() {
             ..Default::default()
         };
         gpui_kit::open_window(options, cx, move |window, cx| {
-            cx.new(|cx| Workspace::new(store, window, cx))
+            let entity = cx.new(|cx| Workspace::new(store, window, cx));
+            *workspace.borrow_mut() = Some(entity.downgrade());
+            entity
         })
         .detach_and_log_err(cx);
         cx.activate(true);

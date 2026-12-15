@@ -3,20 +3,13 @@
 use gpui_kit::{prelude::*, *};
 
 use super::Workspace;
-use super::widgets::{button, kbd};
+use super::widgets::button;
 use crate::keymap::Command;
 
 impl Workspace {
     pub(super) fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = self.theme;
         let offset = (self.day - self.today).num_days();
-        let shortcut = |c: Command| {
-            self.settings
-                .shortcuts
-                .get(&c)
-                .map(|s| s.display())
-                .unwrap_or_default()
-        };
 
         div()
             .flex()
@@ -53,17 +46,7 @@ impl Workspace {
                     )
                     .child(button("next-day", "›", &theme).on_click(
                         cx.listener(|this, _, window, cx| this.run(Command::NextDay, window, cx)),
-                    ))
-                    .child(div().w(px(8.)))
-                    .child(
-                        button("settings", "Settings", &theme)
-                            .flex()
-                            .gap(px(6.))
-                            .child(kbd(shortcut(Command::OpenSettings), &theme))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.run(Command::OpenSettings, window, cx)
-                            })),
-                    ),
+                    )),
             )
     }
 }

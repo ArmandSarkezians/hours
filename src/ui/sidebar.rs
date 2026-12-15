@@ -73,11 +73,9 @@ impl Workspace {
                             .justify_center()
                             .rounded_full()
                             .bg(theme.button_hover)
-                            .text_color(theme.text)
-                            .text_size(px(15.))
                             .cursor_pointer()
                             .hover(move |s| s.bg(theme.text.opacity(0.2)))
-                            .child("+")
+                            .child(plus_icon(10., 1.5, theme.text))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_editor(EditTarget::New { day: None, column: ColumnKey::Sidebar }, window, cx);
                             })),
@@ -118,4 +116,33 @@ impl Workspace {
                     .on_drag(SidebarResize, |_, _, _, cx| cx.new(|_| SidebarResize)),
             )
     }
+}
+
+/// A plus sign drawn from two bars, so it is centered exactly (a text "+"
+/// sits wherever the font's metrics put it).
+fn plus_icon(size: f32, thickness: f32, color: Hsla) -> Div {
+    let offset = (size - thickness) / 2.;
+    div()
+        .relative()
+        .size(px(size))
+        .child(
+            div()
+                .absolute()
+                .left_0()
+                .top(px(offset))
+                .w(px(size))
+                .h(px(thickness))
+                .rounded(px(1.))
+                .bg(color),
+        )
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left(px(offset))
+                .h(px(size))
+                .w(px(thickness))
+                .rounded(px(1.))
+                .bg(color),
+        )
 }

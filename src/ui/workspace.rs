@@ -325,6 +325,20 @@ impl Workspace {
         }
     }
 
+    /// Opens the settings panel (also reached from the app menu).
+    pub fn open_settings(&mut self, cx: &mut Context<Self>) {
+        if let Some(editor) = self.editor.take() {
+            // Keep the user's edits rather than dropping them.
+            let (title, description) = editor.values(cx);
+            if let EditTarget::Existing(id) = editor.target {
+                self.store.update_text(id, title, description);
+            }
+        }
+        self.settings_open = true;
+        self.color_picker = None;
+        cx.notify();
+    }
+
     pub(super) fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         let columns = self.columns();
         let col_ix = columns
@@ -469,10 +483,7 @@ impl Workspace {
             Command::Redo => {
                 self.store.redo();
             }
-            Command::OpenSettings => {
-                self.settings_open = true;
-                self.color_picker = None;
-            }
+            Command::OpenSettings => self.open_settings(cx),
         }
         cx.notify();
     }

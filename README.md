@@ -1,5 +1,7 @@
 # Hours
 
+<img src="assets/icon-512.png" width="128" alt="Hours icon">
+
 A fast, local, hour-by-hour daily planner for macOS, built with Rust and [GPUI](https://gpui.rs).
 
 - One column per hour (default 9am–5pm, configurable), plus **To-Do** and **Done**, scrolling horizontally.
@@ -75,4 +77,5 @@ src/
     search.rs        header search and results
     widgets.rs       small shared elements
 scripts/bundle.sh    builds Hours.app
+scripts/make-icon.sh renders assets/icon.svg into assets/Hours.icns
 ```

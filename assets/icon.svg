@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- macOS icon grid: 824px body centered on a 1024px canvas. -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#1C1C1E"/>
+  <!-- Five hour columns in the board's default colors (9am to 1pm),
+       hanging from a shared top edge like the board's columns. -->
+  <rect x="192" y="262" width="96" height="400" rx="34" fill="hsl(43, 72%, 66%)"/>
+  <rect x="328" y="262" width="96" height="500" rx="34" fill="hsl(4, 62%, 66%)"/>
+  <rect x="464" y="262" width="96" height="300" rx="34" fill="hsl(212, 62%, 68%)"/>
+  <rect x="600" y="262" width="96" height="440" rx="34" fill="hsl(270, 45%, 72%)"/>
+  <rect x="736" y="262" width="96" height="250" rx="34" fill="hsl(178, 42%, 60%)"/>
+  <!-- The current hour. -->
+  <circle cx="512" cy="636" r="34" fill="#FFFFFF"/>
+</svg>

@@ -23,10 +23,14 @@ impl Workspace {
             .flex_1()
             .min_h_0()
             .w_full()
+            .flex()
+            .flex_row()
             .overflow_x_scroll()
             .track_scroll(&self.board_scroll)
             .child(
                 div()
+                    // Sized to its columns, so the board has something to scroll.
+                    .flex_none()
                     .h_full()
                     .flex()
                     .flex_row()
@@ -121,6 +125,8 @@ impl Workspace {
                     .flex_shrink(1.)
                     .min_h_0()
                     .overflow_y_scroll()
+                    // Sideways swipes belong to the board, not this list.
+                    .restrict_scroll_to_axis()
                     .px(px(10.))
                     .flex()
                     .flex_col()

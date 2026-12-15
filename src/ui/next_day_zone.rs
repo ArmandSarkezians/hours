@@ -1,5 +1,6 @@
-//! Drop strip on the right edge: release a card here to send it to the
-//! next day's To-Do. It lights up with a gradient while a card hovers it.
+//! Drop strip on the right edge. It stays hidden until a dragged card
+//! enters the right 10% of the window, then fades in as a gradient;
+//! releasing there sends the card to the next day's To-Do.
 
 use gpui_kit::{prelude::*, *};
 
@@ -7,61 +8,66 @@ use super::Workspace;
 use super::card::DraggedCard;
 use crate::theme::PaletteColor;
 
+/// Share of the window width, from the right, that reveals the strip.
+pub const EDGE_FRACTION: f32 = 0.10;
+
 impl Workspace {
+    /// Tracks whether a dragged card is near the right edge.
+    pub(super) fn on_card_drag_move(
+        &mut self,
+        event: &DragMoveEvent<DraggedCard>,
+        cx: &mut Context<Self>,
+    ) {
+        let bounds = event.bounds;
+        let threshold = bounds.origin.x + bounds.size.width * (1. - EDGE_FRACTION);
+        let near = event.event.position.x >= threshold;
+        if near != self.near_right_edge {
+            self.near_right_edge = near;
+            cx.notify();
+        }
+    }
+
     pub(super) fn render_next_day_zone(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = self.theme;
         let accent = theme.tint(PaletteColor::Green).accent;
-        let dragging = cx.has_active_drag();
         let next = self.next_day();
-        let label = if next == self.today.succ_opt().unwrap_or(self.today) {
+        let label = if Some(next) == self.today.succ_opt() {
             "Tomorrow".to_string()
         } else {
-            next.format("%a %-d").to_string()
+            next.format("%a, %b %-d").to_string()
         };
-
         let glow = linear_gradient(
             90.,
             linear_color_stop(accent.opacity(0.0), 0.),
-            linear_color_stop(accent.opacity(if theme.dark { 0.55 } else { 0.45 }), 1.),
+            linear_color_stop(accent.opacity(if theme.dark { 0.6 } else { 0.5 }), 1.),
         );
 
         div()
             .id("next-day-zone")
-            .w(px(if dragging { 96. } else { 28. }))
-            .flex_none()
-            .h_full()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right_0()
+            .w(relative(EDGE_FRACTION))
             .flex()
             .flex_col()
-            .items_center()
+            .items_end()
             .justify_center()
-            .gap(px(6.))
-            .border_l_1()
-            .border_color(if dragging {
-                accent.opacity(0.35)
-            } else {
-                theme.border
-            })
-            .text_color(if dragging {
-                theme.text_muted
-            } else {
-                theme.text_faint
-            })
-            .drag_over::<DraggedCard>(move |s, _, _, _| {
-                s.bg(glow).border_color(accent).text_color(theme.text)
-            })
+            .pr(px(18.))
+            .gap(px(4.))
+            .bg(glow)
+            .text_color(theme.text)
             .on_drop(cx.listener(|this, dragged: &DraggedCard, _, cx| {
+                this.near_right_edge = false;
                 this.send_to_next_day(dragged.id, cx);
             }))
-            .child(div().text_size(px(18.)).child("›"))
-            .when(dragging, |d| {
-                d.child(
-                    div()
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_center()
-                        .child(label),
-                )
-                .child(div().text_size(px(11.)).opacity(0.7).child("To-Do"))
-            })
+            .child(div().text_size(px(22.)).child("›"))
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(label),
+            )
+            .child(div().text_size(px(11.)).opacity(0.75).child("To-Do"))
     }
 }

@@ -17,8 +17,13 @@ done
 
 if [[ $profile == release ]]; then cargo build --release; else cargo build; fi
 
+# Debug bundles get their own name and ID so they can run beside the real app.
+name=Hours
+bundle_id=app.hours.planner
+if [[ $profile == debug ]]; then name="Hours Dev"; bundle_id=app.hours.planner.dev; fi
+
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-app=dist/Hours.app
+app="dist/$name.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "target/$profile/hours" "$app/Contents/MacOS/hours"
@@ -28,9 +33,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Hours</string>
-  <key>CFBundleDisplayName</key><string>Hours</string>
-  <key>CFBundleIdentifier</key><string>app.hours.planner</string>
+  <key>CFBundleName</key><string>${name}</string>
+  <key>CFBundleDisplayName</key><string>${name}</string>
+  <key>CFBundleIdentifier</key><string>${bundle_id}</string>
   <key>CFBundleExecutable</key><string>hours</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${version}</string>
@@ -47,7 +52,7 @@ echo "built $app"
 
 if $install; then
   mkdir -p "$HOME/Applications"
-  rm -rf "$HOME/Applications/Hours.app"
+  rm -rf "$HOME/Applications/$name.app"
   cp -R "$app" "$HOME/Applications/"
-  echo "installed to ~/Applications/Hours.app"
+  echo "installed to ~/Applications/$name.app"
 fi

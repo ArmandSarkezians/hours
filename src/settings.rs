@@ -41,6 +41,7 @@ pub struct Settings {
     pub appearance: Appearance,
     pub bold: bool,
     pub sidebar_open: bool,
+    pub sidebar_width: f32,
     pub shortcuts: HashMap<Command, Shortcut>,
     pub column_colors: HashMap<ColumnKey, PaletteColor>,
 }
@@ -53,6 +54,7 @@ impl Settings {
             appearance: Appearance::System,
             bold: false,
             sidebar_open: true,
+            sidebar_width: 272.,
             shortcuts: Command::ALL
                 .iter()
                 .map(|c| (*c, c.default_shortcut()))
@@ -70,6 +72,11 @@ impl Settings {
                 }
                 "bold" => s.bold = value == "true",
                 "sidebar_open" => s.sidebar_open = value == "true",
+                "sidebar_width" => {
+                    if let Ok(w) = value.parse::<f32>() {
+                        s.sidebar_width = w.clamp(200., 560.);
+                    }
+                }
                 _ => {
                     if let Some(name) = key.strip_prefix("shortcut.")
                         && let Some(cmd) = Command::from_name(name)
@@ -135,6 +142,10 @@ impl Settings {
             ("appearance".into(), self.appearance.name().into()),
             ("bold".into(), self.bold.to_string()),
             ("sidebar_open".into(), self.sidebar_open.to_string()),
+            (
+                "sidebar_width".into(),
+                self.sidebar_width.round().to_string(),
+            ),
         ];
         for (cmd, shortcut) in &self.shortcuts {
             pairs.push((format!("shortcut.{}", cmd.name()), shortcut.to_string()));

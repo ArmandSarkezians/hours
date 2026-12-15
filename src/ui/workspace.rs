@@ -7,7 +7,9 @@ use chrono::{Local, NaiveDate};
 use gpui_kit::component::{Theme as KitTheme, ThemeMode};
 use gpui_kit::{prelude::*, *};
 
+use super::card::DraggedCard;
 use super::card_editor::{CardEditor, EditTarget};
+use super::sidebar::{SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, SidebarResize};
 use crate::keymap::{Command, Shortcut};
 use crate::settings::{Appearance, Settings};
 use crate::store::{CardId, ColumnKey, Store};
@@ -29,6 +31,8 @@ pub struct Workspace {
     /// Settings row waiting for a key press to rebind.
     pub(super) recording: Option<Command>,
     pub(super) color_picker: Option<ColumnKey>,
+    /// A dragged card is over the right edge: show the next-day strip.
+    pub(super) near_right_edge: bool,
     pub(super) focus: FocusHandle,
     pub(super) board_scroll: ScrollHandle,
     _appearance: Subscription,
@@ -80,6 +84,7 @@ impl Workspace {
             settings_open: false,
             recording: None,
             color_picker: None,
+            near_right_edge: false,
             focus,
             board_scroll: ScrollHandle::new(),
             _appearance: appearance,
@@ -483,10 +488,32 @@ fn is_dark(appearance: WindowAppearance) -> bool {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
+        if !cx.has_active_drag() {
+            self.near_right_edge = false;
+        }
+        let show_next_day = self.near_right_edge && cx.has_active_drag();
         div()
             .id("workspace")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key_down))
+            .on_drag_move(
+                cx.listener(|this, event: &DragMoveEvent<DraggedCard>, _, cx| {
+                    this.on_card_drag_move(event, cx);
+                }),
+            )
+            .on_drag_move(
+                cx.listener(|this, event: &DragMoveEvent<SidebarResize>, _, cx| {
+                    let left = event.bounds.origin.x;
+                    let width = (event.event.position.x - left)
+                        .as_f32()
+                        .clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
+                    if width != this.settings.sidebar_width {
+                        this.settings.sidebar_width = width;
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_drop(cx.listener(|this, _: &SidebarResize, _, _| this.save_settings()))
             .size_full()
             .relative()
             .flex()
@@ -508,7 +535,9 @@ impl Render for Workspace {
                     .child(self.render_header(cx))
                     .child(self.render_board(window, cx)),
             )
-            .child(self.render_next_day_zone(cx))
+            .when(show_next_day, |this| {
+                this.child(self.render_next_day_zone(cx))
+            })
             .when_some(self.editor.as_ref(), |this, _| {
                 this.child(self.render_card_editor(cx))
             })

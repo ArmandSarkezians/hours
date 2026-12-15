@@ -10,13 +10,6 @@ impl Workspace {
     pub(super) fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = self.theme;
         let offset = (self.day - self.today).num_days();
-        let relative = match offset {
-            0 => "Today".to_string(),
-            1 => "Tomorrow".to_string(),
-            -1 => "Yesterday".to_string(),
-            n if n > 0 => format!("In {n} days"),
-            n => format!("{} days ago", -n),
-        };
         let shortcut = |c: Command| {
             self.settings
                 .shortcuts
@@ -28,35 +21,18 @@ impl Workspace {
         div()
             .flex()
             .flex_row()
-            .items_end()
+            .items_center()
             .gap(px(16.))
             // Leave room for the traffic lights when the sidebar is hidden.
             .pl(px(if self.settings.sidebar_open { 24. } else { 88. }))
             .pr(px(20.))
-            .pt(px(34.))
-            .pb(px(18.))
+            .pt(px(12.))
+            .pb(px(16.))
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(if offset == 0 {
-                                theme.primary
-                            } else {
-                                theme.text_muted
-                            })
-                            .child(relative),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(30.))
-                            .font_weight(FontWeight::BOLD)
-                            .child(self.day.format("%A, %B %-d").to_string()),
-                    ),
+                    .text_size(px(30.))
+                    .font_weight(FontWeight::BOLD)
+                    .child(self.day.format("%A, %B %-d").to_string()),
             )
             .child(div().flex_1())
             .child(
@@ -65,7 +41,6 @@ impl Workspace {
                     .flex_row()
                     .items_center()
                     .gap(px(6.))
-                    .pb(px(4.))
                     .child(button("prev-day", "‹", &theme).on_click(
                         cx.listener(|this, _, window, cx| this.run(Command::PrevDay, window, cx)),
                     ))

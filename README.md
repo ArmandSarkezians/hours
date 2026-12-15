@@ -5,7 +5,7 @@ A fast, local, hour-by-hour daily planner for macOS, built with Rust and [GPUI](
 - One column per hour (default 9am–5pm, configurable), plus **To-Do** and **Done**, scrolling horizontally.
 - Step backward and forward through days. Anything not in **Done** rolls into the next day's To-Do.
 - A sidebar of long-running tasks. Drag one onto the board to schedule it; it leaves the sidebar.
-- Drag a card onto the strip at the right edge to send it to the next day's To-Do.
+- Drag a card into the right 10% of the window to reveal the next-day strip, and drop it there to send it to the next day's To-Do.
 - Everything is draggable. Click a card to edit its title and description.
 - Pastel or bold colors per column, light and dark mode (follows the system by default).
 - Configurable keyboard shortcuts.
@@ -19,7 +19,7 @@ Requires a recent stable Rust (`rustup update stable`; 1.94 is too old for GPUI 
 cargo run --release
 ```
 
-Build an app bundle into `dist/Hours.app`, and optionally install it to `~/Applications`:
+Build an app bundle into `dist/Hours.app`, and optionally install it to `~/Applications` (`--debug` builds a separate "Hours Dev" app that can run beside it):
 
 ```bash
 scripts/bundle.sh --install

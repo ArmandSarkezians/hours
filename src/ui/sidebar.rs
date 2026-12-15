@@ -8,7 +8,18 @@ use super::card_editor::EditTarget;
 use crate::store::ColumnKey;
 use crate::theme::PaletteColor;
 
-pub const SIDEBAR_WIDTH: f32 = 272.;
+pub const SIDEBAR_MIN_WIDTH: f32 = 200.;
+pub const SIDEBAR_MAX_WIDTH: f32 = 560.;
+
+/// Drag payload for the resize handle on the sidebar's right edge.
+#[derive(Clone)]
+pub struct SidebarResize;
+
+impl Render for SidebarResize {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
 
 impl Workspace {
     pub(super) fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -19,7 +30,8 @@ impl Workspace {
 
         div()
             .id("sidebar")
-            .w(px(SIDEBAR_WIDTH))
+            .relative()
+            .w(px(self.settings.sidebar_width))
             .flex_none()
             .h_full()
             .flex()
@@ -51,21 +63,20 @@ impl Workspace {
                             .text_color(theme.text_muted)
                             .child("LONG-RUNNING"),
                     )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(theme.text_faint)
-                            .child(cards.len().to_string()),
-                    )
                     .child(div().flex_1())
                     .child(
                         div()
                             .id("new-sidebar-task")
-                            .px(px(6.))
-                            .rounded(px(4.))
-                            .text_color(theme.text_muted)
+                            .size(px(22.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_full()
+                            .bg(theme.button_hover)
+                            .text_color(theme.text)
+                            .text_size(px(15.))
                             .cursor_pointer()
-                            .hover(move |s| s.bg(theme.button_hover))
+                            .hover(move |s| s.bg(theme.text.opacity(0.2)))
                             .child("+")
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_editor(EditTarget::New { day: None, column: ColumnKey::Sidebar }, window, cx);
@@ -93,6 +104,18 @@ impl Workspace {
                                 .child("Ongoing work lives here. Drag a task onto an hour to schedule it."),
                         )
                     }),
+            )
+            .child(
+                div()
+                    .id("sidebar-resize")
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .right(px(-3.))
+                    .w(px(6.))
+                    .cursor_col_resize()
+                    .hover(move |s| s.bg(accent.opacity(0.35)))
+                    .on_drag(SidebarResize, |_, _, _, cx| cx.new(|_| SidebarResize)),
             )
     }
 }

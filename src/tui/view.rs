@@ -43,13 +43,17 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     // Terminals are dark far more often than not; the app's dark palette
     // reads well on both.
     let theme = Theme::new(true, app.settings.bold);
+    let screen = frame.area().inner(ratatui::layout::Margin::new(1, 0));
+    // The status line grows while you type, so long text stays visible.
+    let (status_lines, cursor) = status_lines(app, screen.width);
+    let status_height = (status_lines.len() as u16).clamp(1, MAX_INPUT_LINES);
     let [header, _, main, status] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Fill(1),
-        Constraint::Length(1),
+        Constraint::Length(status_height),
     ])
-    .areas(frame.area().inner(ratatui::layout::Margin::new(1, 0)));
+    .areas(screen);
 
     draw_header(frame, app, header);
 
@@ -75,7 +79,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     if let Some(area) = board {
         draw_board(frame, app, &theme, area);
     }
-    draw_status(frame, app, status);
+    draw_status(frame, status, status_lines, cursor);
 
     match &app.mode {
         Mode::Search { .. } => draw_search(frame, app, &theme),
@@ -317,8 +321,65 @@ fn draw_sidebar(frame: &mut Frame, app: &App, theme: &Theme, area: Rect, beside_
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
-fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
-    let line = match &app.mode {
+/// Most lines the input grows to; past that it scrolls with the cursor.
+const MAX_INPUT_LINES: u16 = 8;
+
+/// Lays styled text out across lines of `width` columns, breaking anywhere
+/// (like a text field), and finds where the character at `cursor` lands.
+fn flow(parts: &[(&str, Style)], cursor: usize, width: u16) -> (Vec<Line<'static>>, (u16, u16)) {
+    let width = width.max(2) as usize;
+    let chars: Vec<(char, Style)> = parts
+        .iter()
+        .flat_map(|(t, style)| t.chars().map(move |c| (c, *style)))
+        .collect();
+    let mut lines = vec![Line::default()];
+    let mut col = 0usize;
+    let mut at = (0u16, 0u16);
+    for (ix, &(ch, style)) in chars.iter().enumerate() {
+        let w = ch.width().unwrap_or(0);
+        // At the start of a word, move the whole word down if it does not
+        // fit here but would fit on a line of its own.
+        let word_start = ch != ' ' && (ix == 0 || chars[ix - 1].0 == ' ');
+        if word_start && col > 0 {
+            let word: usize = chars[ix..]
+                .iter()
+                .take_while(|(c, _)| *c != ' ')
+                .map(|(c, _)| c.width().unwrap_or(0))
+                .sum();
+            if col + word > width && word <= width {
+                lines.push(Line::default());
+                col = 0;
+            }
+        }
+        if col + w > width {
+            lines.push(Line::default());
+            col = 0;
+        }
+        if ix == cursor {
+            at = (col as u16, lines.len() as u16 - 1);
+        }
+        lines
+            .last_mut()
+            .unwrap()
+            .spans
+            .push(Span::styled(ch.to_string(), style));
+        col += w;
+    }
+    if chars.len() <= cursor {
+        // Cursor after the last character; wrap if the line is full.
+        if col >= width {
+            lines.push(Line::default());
+            col = 0;
+        }
+        at = (col as u16, lines.len() as u16 - 1);
+    }
+    (lines, at)
+}
+
+/// The status line's content, and where the cursor goes if it holds an
+/// input (column and row within it).
+fn status_lines(app: &App, width: u16) -> (Vec<Line<'static>>, Option<(u16, u16)>) {
+    match &app.mode {
         Mode::Input { edit, text } => {
             let label = match edit {
                 super::Edit::NewCard { column, .. } => format!("New card in {}: ", column.title()),
@@ -327,14 +388,23 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
                 super::Edit::Description(_) => "Description: ".into(),
             };
             let (before, after) = text.split();
-            let x = area.x + (label.chars().count() + before.chars().count()) as u16;
-            frame.set_cursor_position(Position::new(x.min(area.right().saturating_sub(1)), area.y));
-            Line::from(vec![
-                Span::styled(label, Style::new().bold()),
-                Span::raw(before.to_string()),
-                Span::raw(after.to_string()),
-                Span::styled("   enter save · esc cancel", dim()),
-            ])
+            let cursor = label.chars().count() + before.chars().count();
+            let (mut lines, at) = flow(
+                &[
+                    (&label, Style::new().bold()),
+                    (before, Style::new()),
+                    (after, Style::new()),
+                ],
+                cursor,
+                width,
+            );
+            // The hint goes on the last line if it fits, otherwise its own.
+            const HINT: &str = "   enter save · esc cancel";
+            let last = lines.last_mut().unwrap();
+            if last.width() + HINT.width() <= width as usize {
+                last.spans.push(Span::styled(HINT, dim()));
+            }
+            (lines, Some(at))
         }
         Mode::ConfirmDelete(id) => {
             let title = app
@@ -342,23 +412,40 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
                 .get(*id)
                 .map(|c| c.title.clone())
                 .unwrap_or_default();
-            Line::from(vec![
+            let line = Line::from(vec![
                 Span::styled(format!("Delete “{title}”? "), Style::new().bold()),
                 Span::styled("y / n", dim()),
-            ])
+            ]);
+            (vec![line], None)
         }
-        _ => match &app.message {
-            Some(message) => Line::raw(message.clone()),
-            None if area.width < NARROW => {
-                Line::styled("n new · space done · J/K move · ? keys", dim())
-            }
-            None => Line::styled(
-                "n new · enter edit · space done · J/K move · > tomorrow · m long-running · / search · ? keys",
-                dim(),
-            ),
-        },
-    };
-    frame.render_widget(Paragraph::new(line), area);
+        _ => {
+            let line = match &app.message {
+                Some(message) => Line::raw(message.clone()),
+                None if width < NARROW => {
+                    Line::styled("n new · space done · J/K move · ? keys", dim())
+                }
+                None => Line::styled(
+                    "n new · enter edit · space done · J/K move · > tomorrow · m long-running · / search · ? keys",
+                    dim(),
+                ),
+            };
+            (vec![line], None)
+        }
+    }
+}
+
+fn draw_status(
+    frame: &mut Frame,
+    area: Rect,
+    lines: Vec<Line<'static>>,
+    cursor: Option<(u16, u16)>,
+) {
+    // Taller than the space: scroll so the cursor's line is the last shown.
+    let scroll = cursor.map_or(0, |(_, row)| (row + 1).saturating_sub(area.height));
+    if let Some((col, row)) = cursor {
+        frame.set_cursor_position(Position::new(area.x + col, area.y + row - scroll));
+    }
+    frame.render_widget(Paragraph::new(lines).scroll((scroll, 0)), area);
 }
 
 fn popup(frame: &mut Frame, width: u16, height: u16, title: &str) -> Rect {
@@ -398,12 +485,16 @@ fn draw_search(frame: &mut Frame, app: &App, theme: &Theme) {
     ])
     .areas(inner);
 
+    // One row: past the edge, show the row of text the cursor is on.
     let (before, after) = text.split();
-    frame.render_widget(Paragraph::new(format!("{before}{after}")), input);
-    frame.set_cursor_position(Position::new(
-        input.x + before.chars().count() as u16,
-        input.y,
-    ));
+    let (lines, (col, row)) = flow(
+        &[(before, Style::new()), (after, Style::new())],
+        before.chars().count(),
+        input.width,
+    );
+    let shown = lines.into_iter().nth(row as usize).unwrap_or_default();
+    frame.render_widget(Paragraph::new(shown), input);
+    frame.set_cursor_position(Position::new(input.x + col, input.y));
 
     let height = list.height as usize;
     let start = selected.saturating_sub(height.saturating_sub(1));
@@ -486,5 +577,19 @@ mod tests {
         assert_eq!(wrap("abcdefghij", 4), ["abcd", "efgh", "ij"]);
         assert_eq!(wrap("", 5), [""]);
         assert_eq!(wrap("short", 40), ["short"]);
+    }
+
+    #[test]
+    fn flow_keeps_the_cursor_on_screen() {
+        use ratatui::style::Style;
+        let text = "abcdefghij";
+        // Width 4: "Ti: " fills the first row, text runs on below.
+        let (lines, at) = super::flow(&[("Ti: ", Style::new()), (text, Style::new())], 4 + 10, 4);
+        assert_eq!(lines.len(), 4);
+        assert_eq!(at, (2, 3));
+        let (_, at) = super::flow(&[("abcd", Style::new())], 4, 4);
+        assert_eq!(at, (0, 1));
+        let (_, at) = super::flow(&[("abcd", Style::new())], 1, 4);
+        assert_eq!(at, (1, 0));
     }
 }

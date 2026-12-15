@@ -727,10 +727,22 @@ mod tests {
         let narrow = screen(&mut app, 50, 30);
         println!("{narrow}");
         assert!(narrow.contains("To-Do"));
+        // A long title being typed wraps in the status area, cursor visible.
+        press(
+            &mut app,
+            "nThis is a very long card title that keeps going well past the edge",
+        );
+        let typing = screen(&mut app, 50, 30);
+        println!("{typing}");
+        assert!(typing.contains("past the edge"));
+        press(&mut app, "\x1b");
         // Long text wraps instead of running off the edge.
         assert!(narrow.contains("Thursday review"));
         for line in narrow.lines() {
-            assert!(unicode_width::UnicodeWidthStr::width(line) <= 50, "overflow: {line}");
+            assert!(
+                unicode_width::UnicodeWidthStr::width(line) <= 50,
+                "overflow: {line}"
+            );
         }
     }
 }

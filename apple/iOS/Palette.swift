@@ -5,6 +5,7 @@ import UIKit
 
 struct Tint {
     let cardBackground: UIColor
+    let cardPressed: UIColor
     let pillBackground: UIColor
     let pillText: UIColor
     let accent: UIColor
@@ -32,6 +33,7 @@ enum Palette {
         let (h, s) = hueSat[name] ?? (0, 0)
         let tint = Tint(
             cardBackground: dynamic(light: hsl(h, s * 0.55, 0.955), dark: hsl(h, s * 0.30, 0.17)),
+            cardPressed: dynamic(light: hsl(h, s * 0.60, 0.91), dark: hsl(h, s * 0.35, 0.22)),
             pillBackground: dynamic(light: hsl(h, s * 0.7, 0.88), dark: hsl(h, s * 0.75, 0.32)),
             pillText: dynamic(light: hsl(h, s * 0.8, 0.25), dark: hsl(h, s * 0.5, 0.92)),
             accent: dynamic(light: hsl(h, s, 0.5), dark: hsl(h, s, 0.65))

@@ -110,6 +110,16 @@ enum DayFormat {
         date(day).formatted(.dateTime.weekday(.wide).month(.wide).day())
     }
 
+    /// "Wednesday"
+    static func weekday(_ day: String) -> String {
+        date(day).formatted(.dateTime.weekday(.wide))
+    }
+
+    /// "December 16"
+    static func monthDay(_ day: String) -> String {
+        date(day).formatted(.dateTime.month(.wide).day())
+    }
+
     /// "Wed, Dec 16"
     static func short(_ day: String) -> String {
         date(day).formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())

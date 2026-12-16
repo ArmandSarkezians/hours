@@ -26,6 +26,7 @@ final class BoardViewController: UIViewController {
     private var cardsByColumn: [String: [CardInfo]] = [:]
     /// Scroll to the current hour once per day shown.
     private var scrolledToNowFor: String?
+    private var shownDay: String?
     private let haptics = UIImpactFeedbackGenerator(style: .light)
 
     override func viewDidLoad() {
@@ -50,7 +51,7 @@ final class BoardViewController: UIViewController {
         config.showsSeparators = false
         config.headerMode = .supplementary
         config.backgroundColor = .systemBackground
-        config.headerTopPadding = 12
+        config.headerTopPadding = 0
         config.leadingSwipeActionsConfigurationProvider = { [weak self] path in
             self?.leadingSwipe(at: path)
         }
@@ -59,8 +60,13 @@ final class BoardViewController: UIViewController {
         }
         let layout = UICollectionViewCompositionalLayout { _, env in
             let section = NSCollectionLayoutSection.list(using: config, layoutEnvironment: env)
-            section.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16)
-            section.interGroupSpacing = 6
+            // Cards and headers share one edge, Space.l from both sides.
+            section.contentInsetsReference = .none
+            section.supplementariesFollowContentInsets = true
+            section.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: Space.l, bottom: 0, trailing: Space.l)
+            section.interGroupSpacing = Space.m
+            // Headers scroll with their cards instead of sticking on top.
+            section.boundarySupplementaryItems.forEach { $0.pinToVisibleBounds = false }
             return section
         }
 
@@ -81,18 +87,12 @@ final class BoardViewController: UIViewController {
             self?.configure(cell, with: card)
         }
         let addCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { cell, _, _ in
-            var content = UIListContentConfiguration.cell()
-            content.text = "Add a card"
-            content.textProperties.color = .tertiaryLabel
-            content.textProperties.font = .preferredFont(forTextStyle: .subheadline)
-            content.image = UIImage(systemName: "plus")
-            content.imageProperties.tintColor = .tertiaryLabel
-            content.imageProperties.preferredSymbolConfiguration = .init(pointSize: 12, weight: .semibold)
-            content.imageToTextPadding = 6
-            content.directionalLayoutMargins = .init(top: 6, leading: 10, bottom: 6, trailing: 10)
-            cell.contentConfiguration = content
+            cell.contentConfiguration = EmptySlotConfiguration()
             var background = UIBackgroundConfiguration.clear()
-            background.cornerRadius = 10
+            background.cornerRadius = Radius.card
+            background.strokeColor = .separator
+            background.strokeWidth = 1
+            background.strokeOutset = -0.5
             cell.backgroundConfiguration = background
         }
         dataSource = UICollectionViewDiffableDataSource<String, Row>(collectionView: collectionView) { [weak self] cv, path, row in
@@ -110,7 +110,7 @@ final class BoardViewController: UIViewController {
         ) { [weak self] view, _, path in
             guard let self, path.section < self.columns.count else { return }
             let column = self.columns[path.section]
-            view.configure(column, count: self.cardsByColumn[column.key]?.count ?? 0) { [weak self] in
+            view.configure(column, count: self.cardsByColumn[column.key]?.count ?? 0, first: path.section == 0) { [weak self] in
                 self?.addCard(to: column.key)
             }
         }
@@ -121,38 +121,21 @@ final class BoardViewController: UIViewController {
 
     private func configure(_ cell: UICollectionViewListCell, with card: CardInfo) {
         let tint = Palette.tint(color(of: card.column))
-        let done = card.column == "done"
-        var content = UIListContentConfiguration.subtitleCell()
-        content.text = card.title.isEmpty ? "Untitled" : card.title
-        content.textProperties.font = .preferredFont(forTextStyle: .body)
-        content.textProperties.color = done ? .secondaryLabel : .label
-        content.secondaryText = card.description
+        let summary = card.description
             .split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init)
-        content.secondaryTextProperties.color = .secondaryLabel
-        content.secondaryTextProperties.numberOfLines = 2
-        content.textToSecondaryTextVerticalPadding = 2
-        content.directionalLayoutMargins = .init(top: 10, leading: 12, bottom: 10, trailing: 12)
-        if done {
-            content.attributedText = NSAttributedString(
-                string: content.text ?? "",
-                attributes: [
-                    .strikethroughStyle: NSUnderlineStyle.single.rawValue,
-                    .foregroundColor: UIColor.secondaryLabel,
-                    .font: UIFont.preferredFont(forTextStyle: .body),
-                ])
-        }
-        cell.contentConfiguration = content
+        cell.contentConfiguration = CardContentConfiguration(
+            title: card.title.isEmpty ? "Untitled" : card.title,
+            summary: summary,
+            done: card.column == "done")
 
-        var background = UIBackgroundConfiguration.listCell()
+        var background = UIBackgroundConfiguration.clear()
         background.backgroundColor = tint.cardBackground
-        background.cornerRadius = 10
-        background.strokeColor = UIColor.separator.withAlphaComponent(0.25)
-        background.strokeWidth = 1 / UIScreen.main.scale
+        background.cornerRadius = Radius.card
         cell.backgroundConfiguration = background
         cell.configurationUpdateHandler = { cell, state in
             guard var bg = cell.backgroundConfiguration else { return }
             bg.backgroundColor = state.isHighlighted || state.isSelected
-                ? tint.pillBackground : tint.cardBackground
+                ? tint.cardPressed : tint.cardBackground
             cell.backgroundConfiguration = bg
         }
     }
@@ -195,8 +178,12 @@ final class BoardViewController: UIViewController {
     }
 
     private func updateTitle() {
-        title = DayFormat.title(model.day)
-        navigationItem.prompt = nil
+        let relative = DayFormat.relative(model.day, today: model.today)
+        let near = ["Today", "Tomorrow", "Yesterday"].contains(relative)
+        title = near ? relative : DayFormat.weekday(model.day)
+        if #available(iOS 26.0, *) {
+            navigationItem.subtitle = DayFormat.monthDay(model.day) + (near ? "" : " · " + relative)
+        }
         todayItem.title = model.isToday ? "Today" : DayFormat.relative(model.day, today: model.today)
         todayItem.style = model.isToday ? .plain : .done
     }
@@ -229,7 +216,8 @@ final class BoardViewController: UIViewController {
     // MARK: - Data
 
     @objc func reload() {
-        let dayChanged = navigationItem.title != DayFormat.title(model.day)
+        let dayChanged = shownDay != model.day
+        shownDay = model.day
         updateTitle()
         columns = (try? model.planner.columns(day: model.day)) ?? []
         let dayCards = (try? model.planner.dayCards(day: model.day)) ?? []
@@ -240,7 +228,8 @@ final class BoardViewController: UIViewController {
         snapshot.appendSections(columns.map(\.key))
         for column in columns {
             let rows = (cardsByColumn[column.key] ?? []).map { Row.card($0.id) }
-            snapshot.appendItems(rows + [.add(column.key)], toSection: column.key)
+            // An empty hour shows one slot: tap to add, or drop a card on it.
+            snapshot.appendItems(rows.isEmpty ? [.add(column.key)] : rows, toSection: column.key)
         }
         // Content may change without the id changing; refresh visible cells.
         snapshot.reconfigureItems(snapshot.itemIdentifiers.filter {
@@ -471,56 +460,76 @@ extension BoardViewController: UICollectionViewDragDelegate, UICollectionViewDro
 final class ColumnHeaderView: UICollectionReusableView {
     private let pill = PaddedLabel()
     private let count = UILabel()
-    private let now = UILabel()
+    private let now = PaddedLabel()
     private let add = UIButton(type: .system)
     private var onAdd: (() -> Void)?
+    private var top: NSLayoutConstraint!
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = .systemBackground
         pill.font = .systemFont(ofSize: 13, weight: .semibold)
-        pill.layer.cornerRadius = 6
+        pill.insets = UIEdgeInsets(top: Space.xs, left: Space.m, bottom: Space.xs, right: Space.m)
+        pill.layer.cornerRadius = Radius.pill
+        pill.layer.cornerCurve = .continuous
         pill.layer.masksToBounds = true
-        count.font = .systemFont(ofSize: 13, weight: .medium)
+
+        count.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         count.textColor = .tertiaryLabel
-        now.text = "Now"
-        now.font = .systemFont(ofSize: 11, weight: .bold)
-        now.textColor = .systemRed
-        add.setImage(UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)), for: .normal)
-        add.tintColor = .secondaryLabel
+
+        now.text = "NOW"
+        now.font = .systemFont(ofSize: 10, weight: .bold)
+        now.textColor = .white
+        now.backgroundColor = .systemRed
+        now.insets = UIEdgeInsets(top: 2, left: 6, bottom: 2, right: 6)
+        now.layer.cornerRadius = 8
+        now.layer.cornerCurve = .continuous
+        now.layer.masksToBounds = true
+
+        var button = UIButton.Configuration.plain()
+        button.image = UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .medium))
+        button.baseForegroundColor = .tertiaryLabel
+        button.contentInsets = .zero
+        add.configuration = button
         add.accessibilityLabel = "Add card"
         add.addAction(UIAction { [weak self] _ in self?.onAdd?() }, for: .touchUpInside)
 
         let stack = UIStackView(arrangedSubviews: [pill, count, now, UIView(), add])
-        stack.spacing = 8
+        stack.spacing = Space.m
         stack.alignment = .center
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
+        top = stack.topAnchor.constraint(equalTo: topAnchor, constant: Space.xl)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            top,
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
-            add.widthAnchor.constraint(equalToConstant: 36),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Space.m),
+            add.widthAnchor.constraint(equalToConstant: 28),
             add.heightAnchor.constraint(equalToConstant: 28),
         ])
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func configure(_ column: ColumnInfo, count cards: Int, onAdd: @escaping () -> Void) {
+    func configure(_ column: ColumnInfo, count cards: Int, first: Bool, onAdd: @escaping () -> Void) {
         let tint = Palette.tint(column.color)
         pill.text = column.title
         pill.backgroundColor = tint.pillBackground
         pill.textColor = tint.pillText
         count.text = cards > 0 ? "\(cards)" : nil
+        count.isHidden = cards == 0
         now.isHidden = !column.isNow
+        // An empty hour has its own "Add a card" slot.
+        add.isHidden = cards == 0
+        top.constant = first ? Space.m : Space.xl
         self.onAdd = onAdd
     }
 }
 
 final class PaddedLabel: UILabel {
-    var insets = UIEdgeInsets(top: 3, left: 8, bottom: 3, right: 8)
+    var insets = UIEdgeInsets(top: 3, left: 8, bottom: 3, right: 8) {
+        didSet { invalidateIntrinsicContentSize() }
+    }
     override func drawText(in rect: CGRect) { super.drawText(in: rect.inset(by: insets)) }
     override var intrinsicContentSize: CGSize {
         let size = super.intrinsicContentSize

@@ -26,9 +26,12 @@ final class CardEditorViewController: UIViewController, UITextFieldDelegate {
 
     private static func wrap(_ editor: CardEditorViewController) -> UIViewController {
         let nav = UINavigationController(rootViewController: editor)
+        // A solid sheet: the board showing through makes the text muddy.
+        nav.view.backgroundColor = .systemBackground
         if let sheet = nav.sheetPresentationController {
-            sheet.detents = [.medium(), .large()]
-            sheet.prefersGrabberVisible = true
+            // Full height: iOS draws shorter sheets as see-through glass.
+            sheet.detents = [.large()]
+            sheet.prefersGrabberVisible = false
         }
         return nav
     }
@@ -56,7 +59,8 @@ final class CardEditorViewController: UIViewController, UITextFieldDelegate {
         save.style = .done
         navigationItem.rightBarButtonItem = save
 
-        titleField.font = .systemFont(ofSize: 22, weight: .semibold)
+        titleField.font = UIFontMetrics(forTextStyle: .title2).scaledFont(for: .systemFont(ofSize: 22, weight: .semibold))
+        titleField.adjustsFontForContentSizeCategory = true
         titleField.placeholder = "Title"
         titleField.returnKeyType = .done
         titleField.enablesReturnKeyAutomatically = false
@@ -64,7 +68,9 @@ final class CardEditorViewController: UIViewController, UITextFieldDelegate {
         titleField.delegate = self
         titleField.text = existing?.title
 
-        descriptionView.font = .preferredFont(forTextStyle: .body)
+        descriptionView.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: 16))
+        descriptionView.adjustsFontForContentSizeCategory = true
+        descriptionView.textColor = .label
         descriptionView.text = existing?.description
         descriptionView.backgroundColor = .clear
         descriptionView.textContainerInset = .zero
@@ -79,16 +85,16 @@ final class CardEditorViewController: UIViewController, UITextFieldDelegate {
 
         let stack = UIStackView(arrangedSubviews: [titleField, divider(), descriptionView])
         stack.axis = .vertical
-        stack.spacing = 12
+        stack.spacing = Space.s
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
         placeholder.translatesAutoresizingMaskIntoConstraints = false
         descriptionView.addSubview(placeholder)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
-            stack.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
-            stack.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -8),
+            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Space.m),
+            stack.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: Space.l),
+            stack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -Space.l),
+            stack.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -Space.m),
             placeholder.topAnchor.constraint(equalTo: descriptionView.topAnchor),
             placeholder.leadingAnchor.constraint(equalTo: descriptionView.leadingAnchor),
         ])
@@ -116,24 +122,20 @@ final class CardEditorViewController: UIViewController, UITextFieldDelegate {
         var items: [UIBarButtonItem] = []
         if onBoard {
             items.append(UIBarButtonItem(
-                title: isDone ? "Not Done" : "Done",
-                image: UIImage(systemName: isDone ? "arrow.uturn.backward" : "checkmark"),
-                primaryAction: UIAction { [weak self] _ in
+                primaryAction: UIAction(title: isDone ? "Not Done" : "Mark Done") { [weak self] _ in
                     self?.saveText()
                     self?.model.toggleDone(card)
                     self?.dismiss(animated: true)
                 }))
             items.append(.flexibleSpace())
             items.append(UIBarButtonItem(
-                title: "Tomorrow", image: nil,
-                primaryAction: UIAction(title: "Tomorrow ›") { [weak self] _ in
+                primaryAction: UIAction(title: "Tomorrow") { [weak self] _ in
                     self?.saveText()
                     self?.model.sendToTomorrow(card)
                     self?.dismiss(animated: true)
                 }))
         } else {
             items.append(UIBarButtonItem(
-                title: "Move to Today", image: nil,
                 primaryAction: UIAction(title: "Move to Today") { [weak self] _ in
                     self?.saveText()
                     self?.model.moveToDay(card)

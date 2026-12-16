@@ -11,6 +11,9 @@ final class LongRunningViewController: UITableViewController {
         super.viewDidLoad()
         title = "Long-running"
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "card")
+        tableView.separatorStyle = .none
+        tableView.backgroundColor = .clear
+        tableView.contentInset.top = Space.m
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             systemItem: .add, primaryAction: UIAction { [weak self] _ in
                 self?.present(CardEditorViewController.new(day: nil, column: "sidebar"), animated: true)
@@ -43,14 +46,24 @@ final class LongRunningViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "card", for: path)
         let card = cards[path.row]
-        var content = UIListContentConfiguration.subtitleCell()
-        content.text = card.title.isEmpty ? "Untitled" : card.title
-        content.secondaryText = card.description.split(separator: "\n").first.map(String.init)
-        content.secondaryTextProperties.color = .secondaryLabel
-        content.image = UIImage(systemName: "circle.fill")
-        content.imageProperties.tintColor = Palette.tint("gray").accent
-        content.imageProperties.preferredSymbolConfiguration = .init(pointSize: 7)
-        cell.contentConfiguration = content
+        // The same card as on the board, in the long-running gray.
+        let gap = NSDirectionalEdgeInsets(top: Space.xs, leading: Space.l, bottom: Space.xs, trailing: Space.l)
+        cell.contentConfiguration = CardContentConfiguration(
+            title: card.title.isEmpty ? "Untitled" : card.title,
+            summary: card.description.split(separator: "\n").first.map(String.init),
+            done: false,
+            outer: gap)
+        let tint = Palette.tint("gray")
+        var background = UIBackgroundConfiguration.clear()
+        background.backgroundColor = tint.cardBackground
+        background.cornerRadius = Radius.card
+        background.backgroundInsets = gap
+        cell.backgroundConfiguration = background
+        cell.configurationUpdateHandler = { cell, state in
+            guard var bg = cell.backgroundConfiguration else { return }
+            bg.backgroundColor = state.isHighlighted || state.isSelected ? tint.cardPressed : tint.cardBackground
+            cell.backgroundConfiguration = bg
+        }
         return cell
     }
 

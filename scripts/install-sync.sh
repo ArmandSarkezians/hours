@@ -10,7 +10,7 @@ scripts/build-core.sh
 (cd apple && xcodegen -q)
 xcodebuild -project apple/Hours.xcodeproj -scheme HoursSync -configuration Release \
   -destination 'platform=macOS' -derivedDataPath apple/build \
-  -allowProvisioningUpdates build | grep -E "error|BUILD" || true
+  -allowProvisioningUpdates -allowProvisioningDeviceRegistration build | grep -E "error|BUILD" || true
 
 app="apple/build/Build/Products/Release/Hours Sync.app"
 [[ -d "$app" ]] || { echo "build failed"; exit 1; }

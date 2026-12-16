@@ -1,0 +1,86 @@
+# Xcode project for Hours on Apple platforms. Generate it with
+#   cd apple && xcodegen
+# The Rust core must be built first: scripts/build-core.sh
+name: Hours
+options:
+  bundleIdPrefix: app.hours
+  deploymentTarget:
+    iOS: "18.0"
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: D7595N6D6M
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # The Rust static library pulls in these system libraries.
+    OTHER_LDFLAGS: ["-lc++", "-lresolv"]
+    # The Rust core is built for Apple silicon only.
+    ARCHS: arm64
+    EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+targets:
+  Hours:
+    type: application
+    platform: iOS
+    sources:
+      - iOS
+      - Shared
+    dependencies:
+      - framework: HoursCore.xcframework
+        embed: false
+      - sdk: CloudKit.framework
+    entitlements:
+      path: iOS/Hours.entitlements
+      properties:
+        com.apple.developer.icloud-container-identifiers: [iCloud.app.hours.planner]
+        com.apple.developer.icloud-services: [CloudKit]
+    info:
+      path: iOS/Info.plist
+      properties:
+        CFBundleDisplayName: Hours
+        UILaunchScreen: {}
+        UIRequiresFullScreen: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown,
+           UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.hours.ios
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  HoursSync:
+    type: application
+    platform: macOS
+    sources:
+      - macOS
+      - path: Shared
+    dependencies:
+      - framework: HoursCore.xcframework
+        embed: false
+      - sdk: CloudKit.framework
+    entitlements:
+      path: macOS/HoursSync.entitlements
+      properties:
+        com.apple.developer.icloud-container-identifiers: [iCloud.app.hours.planner]
+        com.apple.developer.icloud-services: [CloudKit]
+        com.apple.security.app-sandbox: false
+    info:
+      path: macOS/Info.plist
+      properties:
+        CFBundleDisplayName: Hours Sync
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.productivity
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.hours.sync
+        PRODUCT_NAME: Hours Sync
+        ENABLE_HARDENED_RUNTIME: true

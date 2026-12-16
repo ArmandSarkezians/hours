@@ -1,0 +1,5 @@
+# Generated: run `xcodegen` here (after scripts/build-core.sh).
+Hours.xcodeproj/
+HoursCore.xcframework/
+Shared/Generated/
+build/

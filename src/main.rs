@@ -96,6 +96,8 @@ fn main() {
         return;
     }
 
+    start_sync_helper();
+
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);
 
@@ -145,4 +147,18 @@ fn main() {
         .detach_and_log_err(cx);
         cx.activate(true);
     });
+}
+
+/// Starts Hours Sync (the iCloud helper, see apple/macOS) in the background
+/// if it is installed and not running. Without it, Hours stays local-only.
+fn start_sync_helper() {
+    if std::env::var_os("HOURS_DB").is_some() {
+        return; // A test database: never sync it.
+    }
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let helper = std::path::Path::new(&home).join("Applications/Hours Sync.app");
+    if helper.exists() {
+        // `open` does nothing if it is already running; -g keeps focus here.
+        let _ = std::process::Command::new("/usr/bin/open").arg("-g").arg(&helper).spawn();
+    }
 }

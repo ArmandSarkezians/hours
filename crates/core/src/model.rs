@@ -70,3 +70,18 @@ pub struct Card {
     pub created_at: i64,
     pub completed_at: Option<i64>,
 }
+
+/// The palette color a column gets unless the user picked one. Names match
+/// the app's palette (`yellow`, `red`, …).
+pub fn default_color_name(column: ColumnKey) -> &'static str {
+    match column {
+        ColumnKey::Todo => "green",
+        ColumnKey::Done | ColumnKey::Sidebar => "gray",
+        ColumnKey::Hour(h) => {
+            const CYCLE: [&str; 8] = [
+                "yellow", "red", "blue", "purple", "teal", "orange", "pink", "brown",
+            ];
+            CYCLE[(h as usize + 7) % CYCLE.len()]
+        }
+    }
+}

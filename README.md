@@ -89,6 +89,27 @@ like this to its instructions (for example `CLAUDE.md`):
 > Track my tasks with the `hours` CLI: `hours add "…" --at 3pm`,
 > `hours list --json`, `hours done ID`. Run `hours help` for more.
 
+## iPhone and iCloud sync
+
+The iPhone app (UIKit) shows a day as one vertical list, like the narrow
+Mac window. Tap a card to edit it (Return saves). Long-press and drag to
+move it between hours; the list scrolls near the edges. Swipe right for
+done, left for Tomorrow or Delete. The tray button opens long-running
+tasks; pull down to sync.
+
+Sync uses your private iCloud database (CloudKit), so there is no account
+or server. On the Mac, the small background helper Hours Sync does the
+syncing; Hours.app starts it when it is installed. The newest edit of a
+card wins.
+
+```bash
+scripts/install-sync.sh            # Mac helper, signed with your team
+scripts/build-core.sh && (cd apple && xcodegen) && open apple/Hours.xcodeproj
+```
+
+Then run the Hours scheme on your iPhone from Xcode. Both need the Apple
+Developer team set in `apple/project.yml`.
+
 ## Default shortcuts
 
 All of these can be changed in Settings (Hours menu, or `⌘,`).
@@ -120,10 +141,6 @@ src/
   keymap.rs          commands and configurable shortcuts
   settings.rs        persisted user settings
   theme.rs           palette (pastel/bold × light/dark)
-  store/
-    model.rs         Card, ColumnKey
-    db.rs            SQLite schema, migrations, queries
-    mod.rs           in-memory state, moves, rollover, undo/redo
   ui/
     workspace.rs     root view, selection, key handling
     header.rs        sidebar toggle, date, search, day navigation
@@ -135,6 +152,17 @@ src/
     settings_panel.rs settings modal
     search.rs        header search and results
     widgets.rs       small shared elements
+crates/
+  core/              shared by every app: Card, SQLite, moves, rollover,
+                     undo/redo, and sync.rs (newest edit wins, tombstones)
+  ffi/               Swift bindings to core (UniFFI)
+apple/
+  project.yml        Xcode project (XcodeGen)
+  iOS/               the iPhone app (UIKit)
+  macOS/             Hours Sync, the Mac's iCloud helper
+  Shared/            CloudSync.swift, used by both
 scripts/bundle.sh    builds Hours.app
-scripts/make-icon.sh renders assets/icon.svg into assets/Hours.icns
+scripts/build-core.sh builds core for iPhone/simulator/Mac + Swift bindings
+scripts/install-sync.sh builds, signs and installs Hours Sync
+scripts/make-icon.sh renders assets/icon.svg (Mac and iPhone icons)
 ```

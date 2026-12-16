@@ -1,0 +1,23 @@
+[package]
+name = "hours-ffi"
+version = "0.1.0"
+edition = "2024"
+description = "Swift bindings (UniFFI) to hours-core, for the iPhone app and the Mac sync helper."
+
+[lib]
+crate-type = ["staticlib", "lib"]
+name = "hours_ffi"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+hours-core = { path = "../core" }
+uniffi = "0.33"
+chrono = "0.4"
+anyhow = "1"

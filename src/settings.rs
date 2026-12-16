@@ -108,23 +108,8 @@ impl Settings {
         if let Some(color) = self.column_colors.get(&column) {
             return *color;
         }
-        match column {
-            ColumnKey::Todo => PaletteColor::Green,
-            ColumnKey::Done | ColumnKey::Sidebar => PaletteColor::Gray,
-            ColumnKey::Hour(h) => {
-                const CYCLE: [PaletteColor; 8] = [
-                    PaletteColor::Yellow,
-                    PaletteColor::Red,
-                    PaletteColor::Blue,
-                    PaletteColor::Purple,
-                    PaletteColor::Teal,
-                    PaletteColor::Orange,
-                    PaletteColor::Pink,
-                    PaletteColor::Brown,
-                ];
-                CYCLE[(h as usize + 7) % CYCLE.len()]
-            }
-        }
+        PaletteColor::from_name(crate::store::model::default_color_name(column))
+            .unwrap_or(PaletteColor::Gray)
     }
 
     /// The command bound to a key press, if any.

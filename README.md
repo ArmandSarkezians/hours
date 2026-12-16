@@ -7,7 +7,8 @@ A fast, local, hour-by-hour daily planner for macOS, built with Rust and [GPUI](
 - One column per hour (default 9am–5pm, configurable), plus **To-Do** and **Done**, scrolling horizontally.
 - Step backward and forward through days. Anything not in **Done** rolls into the next day's To-Do.
 - A sidebar of long-running tasks. Drag one onto the board to schedule it; it leaves the sidebar.
-- Drag a card into the right 10% of the window to reveal the next-day strip, and drop it there to send it to the next day's To-Do.
+- Drag a card toward the edge of the board and it scrolls, so a card can go from 9am to 4pm in a small window. Open a card and press Tomorrow › to send it to the next day's To-Do (or ⌘→).
+- In the card editor, Enter saves and Esc cancels.
 - Everything is draggable. Click a card to edit its title and description.
 - Pastel or bold colors per column, light and dark mode (follows the system by default).
 - Search across today, upcoming, past, done and long-running tasks.
@@ -107,7 +108,7 @@ All of these can be changed in Settings (Hours menu, or `⌘,`).
 | `B` | Toggle pastel / bold |
 | `⌘Z` / `⇧⌘Z` | Undo / redo |
 
-In the card editor, `Esc` or `⌘↵` saves and closes.
+In the card editor, `↵` (in the title) or `⌘↵` saves and closes; `Esc` cancels.
 
 ## Layout
 
@@ -129,7 +130,7 @@ src/
     board.rs         columns (row, or vertical list when narrow), color picker
     card.rs          card view and drag payload
     sidebar.rs       long-running tasks; drawer in narrow windows
-    next_day_zone.rs drop strip for the next day
+    autoscroll.rs    scrolls the board while a card is dragged near its edge
     card_editor.rs   edit modal
     settings_panel.rs settings modal
     search.rs        header search and results

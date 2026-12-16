@@ -23,6 +23,8 @@ pub struct CardEditor {
     pub target: EditTarget,
     title: Entity<InputState>,
     description: Entity<TextareaState>,
+    /// Saves on Enter in the title; set by the workspace.
+    pub on_enter: Option<Subscription>,
 }
 
 impl CardEditor {
@@ -52,7 +54,12 @@ impl CardEditor {
             target,
             title,
             description,
+            on_enter: None,
         }
+    }
+
+    pub fn title_input(&self) -> &Entity<InputState> {
+        &self.title
     }
 
     pub fn values(&self, cx: &App) -> (String, String) {
@@ -179,11 +186,19 @@ impl Workspace {
                                                 }),
                                             ),
                                         )
+                                        .child(
+                                            button("tomorrow", "Tomorrow ›", &theme).on_click(
+                                                cx.listener(move |this, _, window, cx| {
+                                                    this.close_editor(true, window, cx);
+                                                    this.send_to_next_day(id, cx);
+                                                }),
+                                            ),
+                                        )
                                     },
                                 )
                             })
                             .child(div().flex_1())
-                            .child(kbd("esc", &theme))
+                            .child(kbd("↵", &theme))
                             .child(primary_button("save", "Done", &theme).on_click(cx.listener(
                                 |this, _, window, cx| {
                                     this.close_editor(true, window, cx);

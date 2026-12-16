@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use chrono::{Local, NaiveDate};
+use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::{Theme as KitTheme, ThemeMode};
 use gpui_kit::{prelude::*, *};
 
@@ -32,8 +33,9 @@ pub struct Workspace {
     /// Settings row waiting for a key press to rebind.
     pub(super) recording: Option<Command>,
     pub(super) color_picker: Option<ColumnKey>,
-    /// A dragged card is over the right edge: show the next-day strip.
-    pub(super) near_right_edge: bool,
+    /// Edge auto-scroll speed while dragging a card (px per frame).
+    pub(super) autoscroll: f32,
+    pub(super) autoscrolling: bool,
     /// Narrow window: vertical board, sidebar as a drawer.
     pub(super) compact: bool,
     /// The sidebar drawer is showing (compact mode only, not persisted).
@@ -107,7 +109,8 @@ impl Workspace {
             settings_open: false,
             recording: None,
             color_picker: None,
-            near_right_edge: false,
+            autoscroll: 0.,
+            autoscrolling: false,
             compact: false,
             drawer_open: false,
             drawer_stashed: false,
@@ -245,7 +248,18 @@ impl Workspace {
             self.selected = Some(id);
         }
         self.color_picker = None;
-        self.editor = Some(CardEditor::new(target, &title, &description, window, cx));
+        let mut editor = CardEditor::new(target, &title, &description, window, cx);
+        // Enter in the title saves and closes.
+        editor.on_enter = Some(cx.subscribe_in(
+            editor.title_input(),
+            window,
+            |this, _, event: &InputEvent, window, cx| {
+                if let InputEvent::PressEnter { .. } = event {
+                    this.close_editor(true, window, cx);
+                }
+            },
+        ));
+        self.editor = Some(editor);
         cx.notify();
     }
 
@@ -346,8 +360,12 @@ impl Workspace {
         }
 
         if self.editor.is_some() {
-            if pressed.key == "escape" || (pressed.cmd && pressed.key == "enter") {
+            // Enter in the title (handled by the editor) or ⌘↵ saves; Esc cancels.
+            if pressed.cmd && pressed.key == "enter" {
                 self.close_editor(true, window, cx);
+                cx.stop_propagation();
+            } else if pressed.key == "escape" {
+                self.close_editor(false, window, cx);
                 cx.stop_propagation();
             }
             return;
@@ -565,13 +583,11 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
         if !cx.has_active_drag() {
-            self.near_right_edge = false;
             if self.drawer_stashed {
                 self.drawer_stashed = false;
                 self.drawer_open = false;
             }
         }
-        let show_next_day = self.near_right_edge && cx.has_active_drag();
         let compact = window.viewport_size().width < px(COMPACT_WIDTH);
         if compact != self.compact {
             self.compact = compact;
@@ -624,9 +640,6 @@ impl Render for Workspace {
             )
             .when(self.compact && self.drawer_open, |this| {
                 this.child(self.render_drawer(cx))
-            })
-            .when(show_next_day, |this| {
-                this.child(self.render_next_day_zone(cx))
             })
             .when_some(self.editor.as_ref(), |this, _| {
                 this.child(self.render_card_editor(cx))

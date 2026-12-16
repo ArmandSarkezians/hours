@@ -100,6 +100,25 @@ impl Workspace {
                 cx.listener(|this, _, window, cx| this.run(Command::NextDay, window, cx)),
             ));
 
+        // Shown once a newer build has been installed over this one.
+        let update = self.update_ready.then(|| {
+            let hover = theme.primary.opacity(0.85);
+            div()
+                .id("restart-to-update")
+                .flex_none()
+                .px(px(M))
+                .py(px(S))
+                .rounded(px(6.))
+                .bg(theme.primary)
+                .text_color(gpui_kit::white())
+                .text_size(px(13.))
+                .font_weight(FontWeight::MEDIUM)
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .child(if compact { "Update" } else { "Update ready · Restart" })
+                .on_click(cx.listener(|this, _, window, cx| this.restart_to_update(window, cx)))
+        });
+
         // With the sidebar docked, the header starts at the outer margin.
         // Otherwise the traffic lights sit at its left, then the toggle.
         let docked = self.sidebar_docked();
@@ -128,7 +147,7 @@ impl Workspace {
                 .gap(px(M))
                 .pt(px(L))
                 .pb(px(L))
-                .child(top_row.child(nav))
+                .child(top_row.children(update).child(nav))
                 .child(
                     div()
                         .h(px(TOP_ROW))
@@ -145,6 +164,7 @@ impl Workspace {
             .pb(px(L))
             .child(
                 top_row
+                    .children(update)
                     .child(self.render_search_field(cx))
                     .child(div().w(px(space::S)))
                     .child(nav),

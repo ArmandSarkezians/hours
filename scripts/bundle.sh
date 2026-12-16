@@ -23,6 +23,7 @@ name=Hours
 bundle_id=app.hours.planner
 if [[ $profile == debug ]]; then name="Hours Dev"; bundle_id=app.hours.planner.dev; fi
 
+commit=$(git rev-parse HEAD 2>/dev/null || echo unknown)
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 app="dist/$name.app"
 rm -rf "$app"
@@ -43,6 +44,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleIconFile</key><string>Hours</string>
   <key>CFBundleShortVersionString</key><string>${version}</string>
   <key>CFBundleVersion</key><string>${version}</string>
+  <key>HoursCommit</key><string>${commit}</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
@@ -55,8 +57,13 @@ echo "built $app"
 
 if $install; then
   mkdir -p "$HOME/Applications"
+  # Copy beside the old bundle, then swap, so a running Hours never sees
+  # a half-copied app (it offers a restart once the new one is in place).
+  staging="$HOME/Applications/.$name.app.new"
+  rm -rf "$staging"
+  cp -R "$app" "$staging"
   rm -rf "$HOME/Applications/$name.app"
-  cp -R "$app" "$HOME/Applications/"
+  mv "$staging" "$HOME/Applications/$name.app"
   echo "installed to ~/Applications/$name.app"
   if [[ $profile == release ]]; then
     mkdir -p "$HOME/.local/bin"

@@ -16,6 +16,7 @@ use crate::keymap::{Command, Shortcut};
 use crate::settings::{Appearance, Settings};
 use crate::store::{CardId, ColumnKey, Store};
 use crate::theme::Theme;
+use crate::update::UpdateWatch;
 
 pub struct Workspace {
     pub(super) store: Store,
@@ -45,6 +46,10 @@ pub struct Workspace {
     pub(super) search: Search,
     pub(super) focus: FocusHandle,
     pub(super) board_scroll: ScrollHandle,
+    /// Watches for a newer build installed over this one.
+    update: Option<UpdateWatch>,
+    /// A newer build is installed: the header offers a restart.
+    pub(super) update_ready: bool,
     _appearance: Subscription,
     _clock: Task<()>,
 }
@@ -84,6 +89,10 @@ impl Workspace {
                         cx.notify();
                     }
                     this.check_date(cx);
+                    if !this.update_ready && this.update.as_ref().is_some_and(|u| u.ready()) {
+                        this.update_ready = true;
+                        cx.notify();
+                    }
                 });
                 if alive.is_err() {
                     break;
@@ -119,6 +128,8 @@ impl Workspace {
             board_scroll: ScrollHandle::new(),
             _appearance: appearance,
             _clock: clock,
+            update: UpdateWatch::new(),
+            update_ready: false,
         };
         this.apply_theme(window, cx);
         this
@@ -264,6 +275,16 @@ impl Workspace {
     }
 
     /// Saves the open editor (if any) and closes it.
+    /// Saves any open card and relaunches into the newly installed build.
+    pub(super) fn restart_to_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_editor(true, window, cx);
+        if let Some(update) = &self.update {
+            if update.relaunch().is_ok() {
+                cx.quit();
+            }
+        }
+    }
+
     pub(super) fn close_editor(&mut self, save: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(editor) = self.editor.take() else {
             return;

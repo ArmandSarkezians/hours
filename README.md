@@ -29,6 +29,26 @@ Build an app bundle into `dist/Hours.app`, and optionally install it to `~/Appli
 scripts/bundle.sh --install
 ```
 
+## Automatic updates
+
+Each Mac can keep itself in step with GitHub. Turn it on once per Mac:
+
+```bash
+scripts/auto-update.sh --install
+```
+
+Every 5 minutes it runs `git fetch`. When `origin/main` has a commit that isn't
+installed yet, it fast-forwards this checkout and runs `scripts/bundle.sh
+--install` (and `scripts/install-sync.sh` if Hours Sync is installed and its
+code changed). An open Hours window keeps working and shows **Update ready ·
+Restart** in the header; click it to relaunch into the new build.
+
+It never touches work in progress: a check does nothing if the checkout isn't on
+`main`, has uncommitted changes, or has commits that aren't pushed. A build that
+fails is not retried until a newer commit arrives. `--status` shows the state
+and recent log (`~/Library/Logs/Hours/update.log`), `--uninstall` turns it off,
+and running the script with no option checks once now.
+
 ## Data
 
 Stored in `~/Library/Application Support/Hours/hours.db`. Set `HOURS_DB=/path/to/file.db` to use a different file.
@@ -162,6 +182,7 @@ apple/
   macOS/             Hours Sync, the Mac's iCloud helper
   Shared/            CloudSync.swift, used by both
 scripts/bundle.sh    builds Hours.app
+scripts/auto-update.sh pulls and reinstalls when GitHub moves (--install: every 5 min)
 scripts/build-core.sh builds core for iPhone/simulator/Mac + Swift bindings
 scripts/install-sync.sh builds, signs and installs Hours Sync
 scripts/make-icon.sh renders assets/icon.svg (Mac and iPhone icons)

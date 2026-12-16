@@ -8,6 +8,7 @@ mod settings;
 mod theme;
 mod tui;
 mod ui;
+mod update;
 
 use std::cell::RefCell;
 use std::path::PathBuf;

@@ -1,3 +1,6 @@
+[workspace]
+members = [".", "crates/core"]
+
 [package]
 name = "hours"
 version = "0.1.0"
@@ -9,6 +12,7 @@ publish = false
 [dependencies]
 gpui-kit = { version = "1", default-features = false, features = ["gpui-pre", "component"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
+hours-core = { path = "crates/core" }
 chrono = "0.4"
 anyhow = "1"
 dirs = "6"

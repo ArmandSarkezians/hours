@@ -44,7 +44,26 @@ const MIGRATIONS: &[&str] = &[
      DROP TABLE cards;
      ALTER TABLE cards_v2 RENAME TO cards;
      CREATE INDEX cards_day ON cards(day, column_key, position);",
+    // v3: sync. `uid` is the card's id across devices (filled in by
+    // `backfill_uids`), `updated_at` (ms) decides which edit wins, `dirty`
+    // marks rows not yet sent to iCloud. Deleted cards leave a tombstone so
+    // the deletion syncs too.
+    "ALTER TABLE cards ADD COLUMN uid TEXT;
+     ALTER TABLE cards ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
+     ALTER TABLE cards ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1;
+     UPDATE cards SET updated_at = created_at * 1000;
+     CREATE UNIQUE INDEX cards_uid ON cards(uid);
+     CREATE TABLE tombstones (
+        uid        TEXT PRIMARY KEY,
+        deleted_at INTEGER NOT NULL,
+        dirty      INTEGER NOT NULL DEFAULT 1
+     );",
 ];
+
+/// Milliseconds since the epoch: the clock sync compares.
+pub fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
 
 pub struct Db {
     conn: Connection,
@@ -59,7 +78,6 @@ impl Db {
         Self::init(conn)
     }
 
-    #[cfg(test)]
     pub fn in_memory() -> Result<Self> {
         Self::init(Connection::open_in_memory()?)
     }
@@ -79,7 +97,30 @@ impl Db {
             tx.execute_batch(&format!("PRAGMA user_version = {}", i + 1))?;
             tx.commit()?;
         }
-        Ok(Self { conn })
+        let db = Self { conn };
+        db.backfill_uids()?;
+        Ok(db)
+    }
+
+    /// Gives every card a sync uid (rows from before v3, or written by an
+    /// older build of the app).
+    fn backfill_uids(&self) -> Result<()> {
+        let ids: Vec<CardId> = self
+            .conn
+            .prepare("SELECT id FROM cards WHERE uid IS NULL")?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for id in ids {
+            self.conn.execute(
+                "UPDATE cards SET uid = ?1 WHERE id = ?2",
+                params![crate::new_uid(), id],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.conn
     }
 
     /// Inserts a new card, ignoring `card.id`, and returns the id SQLite
@@ -89,8 +130,8 @@ impl Db {
         Ok(self
             .conn
             .prepare_cached(
-                "INSERT INTO cards (title, description, day, column_key, position, created_at, completed_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING id",
+                "INSERT INTO cards (title, description, day, column_key, position, created_at, completed_at, uid, updated_at, dirty)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1) RETURNING id",
             )?
             .query_row(
                 params![
@@ -101,6 +142,8 @@ impl Db {
                     card.position,
                     card.created_at,
                     card.completed_at,
+                    card.uid,
+                    now_ms(),
                 ],
                 |r| r.get(0),
             )?)
@@ -138,7 +181,7 @@ impl Db {
 
     fn query_cards<P: rusqlite::Params>(&self, clause: &str, params: P) -> Result<Vec<Card>> {
         let sql = format!(
-            "SELECT id, title, description, day, column_key, position, created_at, completed_at
+            "SELECT id, title, description, day, column_key, position, created_at, completed_at, uid
              FROM cards {clause}"
         );
         let mut stmt = self.conn.prepare_cached(&sql)?;
@@ -162,15 +205,21 @@ impl Db {
         )
     }
 
+    /// Writes a local change: stamps it now and marks it for sync.
     pub fn upsert(&self, card: &Card) -> Result<()> {
+        // Undoing a delete brings the card back; drop its tombstone.
+        self.conn
+            .prepare_cached("DELETE FROM tombstones WHERE uid = ?1")?
+            .execute([&card.uid])?;
         self.conn
             .prepare_cached(
-                "INSERT INTO cards (id, title, description, day, column_key, position, created_at, completed_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                "INSERT INTO cards (id, title, description, day, column_key, position, created_at, completed_at, uid, updated_at, dirty)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1)
                  ON CONFLICT(id) DO UPDATE SET
                    title = excluded.title, description = excluded.description,
                    day = excluded.day, column_key = excluded.column_key,
-                   position = excluded.position, completed_at = excluded.completed_at",
+                   position = excluded.position, completed_at = excluded.completed_at,
+                   uid = excluded.uid, updated_at = excluded.updated_at, dirty = 1",
             )?
             .execute(params![
                 card.id,
@@ -181,11 +230,20 @@ impl Db {
                 card.position,
                 card.created_at,
                 card.completed_at,
+                card.uid,
+                now_ms(),
             ])?;
         Ok(())
     }
 
+    /// Deletes a card locally and leaves a tombstone so the deletion syncs.
     pub fn delete(&self, id: CardId) -> Result<()> {
+        self.conn
+            .prepare_cached(
+                "INSERT OR REPLACE INTO tombstones (uid, deleted_at, dirty)
+                 SELECT uid, ?2, 1 FROM cards WHERE id = ?1 AND uid IS NOT NULL",
+            )?
+            .execute(params![id, now_ms()])?;
         self.conn
             .prepare_cached("DELETE FROM cards WHERE id = ?1")?
             .execute([id])?;
@@ -252,5 +310,6 @@ fn card_from_row(r: &Row) -> rusqlite::Result<Option<Card>> {
         position: r.get(5)?,
         created_at: r.get(6)?,
         completed_at: r.get(7)?,
+        uid: r.get::<_, Option<String>>(8)?.unwrap_or_default(),
     }))
 }

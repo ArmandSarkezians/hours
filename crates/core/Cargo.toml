@@ -1,0 +1,11 @@
+[package]
+name = "hours-core"
+version = "0.1.0"
+edition = "2024"
+description = "Hours' cards, days and sync rules, shared by the Mac app, the CLI, the TUI and the iPhone app."
+
+[dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
+chrono = "0.4"
+anyhow = "1"
+uuid = { version = "1", features = ["v4"] }

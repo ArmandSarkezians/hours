@@ -6,6 +6,7 @@
 
 mod db;
 pub mod model;
+pub mod sync;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -13,7 +14,13 @@ use std::path::Path;
 use anyhow::Result;
 use chrono::{NaiveDate, Utc};
 
-pub use db::Db;
+pub use db::{Db, now_ms};
+pub use sync::SyncRecord;
+
+/// A new stable card id for sync.
+pub fn new_uid() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
 pub use model::{Card, CardId, ColumnKey, hour_label};
 
 /// One row's state before and after an edit. `None` means "does not exist".
@@ -80,11 +87,17 @@ impl Store {
             return false;
         }
         self.data_version = version;
+        self.reload_all();
+        true
+    }
+
+    /// Drops what is cached in memory and re-reads the sidebar; days load
+    /// again on demand.
+    pub fn reload_all(&mut self) {
         if let Ok(sidebar) = self.db.sidebar_cards() {
             self.sidebar = sidebar;
         }
         self.days.clear();
-        true
     }
 
     pub fn sidebar(&self) -> &[Card] {
@@ -159,6 +172,7 @@ impl Store {
         let now = Utc::now().timestamp();
         let mut card = Card {
             id: 0,
+            uid: new_uid(),
             title,
             description,
             day,
@@ -595,7 +609,7 @@ mod tests {
 #[cfg(test)]
 mod reload_tests {
     use super::*;
-    use crate::store::model::ColumnKey;
+    use crate::model::ColumnKey;
 
     #[test]
     fn sees_writes_from_another_connection() {

@@ -1,9 +1,10 @@
 //! Hours: an hour-by-hour daily planner.
 
+use hours_core as store;
+
 mod cli;
 mod keymap;
 mod settings;
-mod store;
 mod theme;
 mod tui;
 mod ui;

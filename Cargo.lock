@@ -3096,9 +3096,20 @@ dependencies = [
  "chrono",
  "dirs 6.0.0",
  "gpui-kit",
+ "hours-core",
  "ratatui",
  "rusqlite",
  "unicode-width 0.2.0",
+]
+
+[[package]]
+name = "hours-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "rusqlite",
+ "uuid",
 ]
 
 [[package]]

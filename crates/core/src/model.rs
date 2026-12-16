@@ -58,6 +58,8 @@ pub fn hour_label(h: u8) -> String {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Card {
     pub id: CardId,
+    /// Stable id shared across devices for sync (a UUID). `id` is local.
+    pub uid: String,
     pub title: String,
     pub description: String,
     /// `None` only for sidebar (long-running) tasks.
